@@ -63,47 +63,20 @@ def _make_rhs_chart(snap: IterationSnapshot, model: PrimalDualModel) -> go.Figur
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
         margin=dict(l=20, r=60, t=50, b=20),
-        height=max(300, m * 50),
+        height=max(320, m * 46),
     )
     return fig
 
 
-def render_rhs_chart(model: PrimalDualModel, result: SolverResult):
-    """Tampilkan grafik RHS mengikuti slider iterasi."""
+def render_rhs_chart(model: PrimalDualModel, result: SolverResult, iter_idx: int):
+    """Tampilkan grafik RHS pada iterasi ke-iter_idx."""
     if not result.iterations:
         st.info("Tidak ada data iterasi untuk ditampilkan.")
         return
 
-    n_iters = len(result.iterations)
-    iter_idx = st.slider(
-        "Iterasi (Grafik RHS)",
-        min_value=0,
-        max_value=n_iters - 1,
-        value=0,
-        step=1,
-        format="Iterasi %d",
-        key="rhs_slider",
-    )
-
     snap = result.iterations[iter_idx]
     fig = _make_rhs_chart(snap, model)
     st.plotly_chart(fig, use_container_width=True, theme="streamlit")
-
-    # Anotasi perubahan RHS antar iterasi
-    if iter_idx > 0:
-        prev_snap = result.iterations[iter_idx - 1]
-        prev_rhs = prev_snap.rhs[:model.n_constraints]
-        curr_rhs = snap.rhs[:model.n_constraints]
-        deltas = curr_rhs - prev_rhs
-        changed = [(model.constraint_names[i], prev_rhs[i], curr_rhs[i], deltas[i])
-                   for i in range(model.n_constraints) if abs(deltas[i]) > 1e-9]
-        if changed:
-            st.markdown("**Perubahan RHS dari iterasi sebelumnya:**")
-            for cname, prev_v, curr_v, delta in changed:
-                arah = "naik" if delta > 0 else "turun"
-                st.markdown(
-                    f"- **{cname}**: {prev_v:.4f} → {curr_v:.4f} ({arah} {abs(delta):.4f})"
-                )
 
 
 def render_cost_chart(result: SolverResult, devices_names: List[str], cost_coefficients: np.ndarray):

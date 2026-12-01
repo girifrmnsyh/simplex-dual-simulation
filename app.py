@@ -10,7 +10,6 @@ from src.models import Device
 from src.validation import validate_all
 from src.formulation import build_primal_model
 from src.solver import run_dual_simplex
-from src.dual import verify_strong_duality, shadow_price_table
 from components.input_form import render_sidebar
 from components.tableau_view import render_tableau_section
 from components.charts import render_rhs_chart, render_cost_chart_full
@@ -229,18 +228,16 @@ badge_html = STATUS_BADGE.get(result.status, f'<span class="badge-warning">{resu
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Tab utama
+# Tab utama (2 navbar: Ringkasan & Proses)
 # ─────────────────────────────────────────────────────────────────────────────
-tab_ringkasan, tab_iterasi, tab_rhs, tab_dualitas = st.tabs([
-    "Ringkasan Hasil",
-    "Iterasi Tableau",
-    "Grafik RHS",
-    "Formulasi Primal-Dual",
+tab_ringkasan, tab_proses = st.tabs([
+    "Ringkasan",
+    "Proses",
 ])
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# TAB 1 — Ringkasan Hasil
+# TAB 1 — Ringkasan
 # ═══════════════════════════════════════════════════════════════════════════
 with tab_ringkasan:
     st.markdown(
@@ -305,21 +302,31 @@ with tab_ringkasan:
             f"Kapasitas energi maksimum seluruh perangkat saat ini hanya **{max_possible_kwh:.2f} kWh/hari**, "
             f"sedangkan minimal daya listrik harian yang diminta adalah **{min_energy_kwh:.2f} kWh/hari**."
         )
-        with st.expander("Detail Iterasi Terakhir"):
-            if result.iterations:
-                snap = result.iterations[-1]
-                st.write(snap.explanation)
     else:
         st.warning(f"Solver mengembalikan status: **{result.status}**. Periksa input Anda.")
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# TAB 2 — Iterasi Tableau
+# TAB 2 — Proses (Iterasi Tabel & Grafik RHS dengan 1 Slider Bersama)
 # ═══════════════════════════════════════════════════════════════════════════
-with tab_iterasi:
-    st.markdown('<div class="section-header">Tableau Dual Simplex per Iterasi</div>', unsafe_allow_html=True)
-    st.markdown(
-        """
+with tab_proses:
+    if not result.iterations:
+        st.info("Tidak ada iterasi untuk ditampilkan.")
+    else:
+        n_iters = len(result.iterations)
+        iter_idx = st.slider(
+            "Pilih Iterasi",
+            min_value=0,
+            max_value=n_iters - 1,
+            value=0,
+            step=1,
+            format="Iterasi %d",
+            key="proses_iter_slider",
+        )
+
+        st.markdown('<div class="section-header">Iterasi Tabel</div>', unsafe_allow_html=True)
+        st.markdown(
+            """
 <div class="info-box">
 Panduan warna tableau:
 &nbsp;
@@ -330,135 +337,13 @@ Panduan warna tableau:
 <span style="background:#ff5a20; color:#ffffff; padding:2px 8px; border-radius:4px; font-weight:bold;">Elemen Pivot</span>
 </div>
 """,
-        unsafe_allow_html=True,
-    )
-    render_tableau_section(model, result)
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# TAB 3 — Grafik RHS
-# ═══════════════════════════════════════════════════════════════════════════
-with tab_rhs:
-    st.markdown('<div class="section-header">Kelayakan Primal per Iterasi</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="info-box">'
-        'RHS negatif menunjukkan pelanggaran kelayakan primal (primal-infeasible). '
-        'Dual Simplex memperbaiki satu pelanggaran per iterasi hingga semua RHS menjadi nonnegatif.'
-        '</div>',
-        unsafe_allow_html=True,
-    )
-    render_rhs_chart(model, result)
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# TAB 4 — Formulasi Primal-Dual
-# ═══════════════════════════════════════════════════════════════════════════
-with tab_dualitas:
-    st.markdown('<div class="section-header">Formulasi Primal</div>', unsafe_allow_html=True)
-
-    with st.expander("Model Primal (Minimisasi)", expanded=True):
-        n = model.n_vars
-        m = model.n_constraints
-
-        obj_terms = " + ".join(
-            f"{model.c[i]:.4f} x_{{{i+1}}}" for i in range(n)
-        )
-        st.markdown(f"**Fungsi Tujuan:**  min Z = {obj_terms}")
-
-        st.markdown("**Variabel Keputusan:**")
-        for i, name in enumerate(model.var_names):
-            st.markdown(f"- x_{{{i+1}}} = durasi pemakaian *{name}* (jam/hari)")
-
-        st.markdown("**Kendala (Bentuk Standar ≤):**")
-        for i in range(m):
-            row_A = model.A[i]
-            rhs_val = model.b[i]
-            terms = " + ".join(
-                f"({row_A[j]:.4g}) x_{{{j+1}}}" for j in range(n) if abs(row_A[j]) > 1e-9
-            )
-            st.markdown(f"- {model.constraint_names[i]}: {terms} ≤ {rhs_val:.4g}")
-
-    st.markdown("---")
-    st.markdown('<div class="section-header">Formulasi Dual</div>', unsafe_allow_html=True)
-
-    with st.expander("Model Dual (Maksimasi)", expanded=True):
-        dual_obj_terms = " + ".join(
-            f"({model.dual_c[i]:.4g}) y_{{{i+1}}}" for i in range(m)
-        )
-        st.markdown(f"**Fungsi Tujuan Dual:**  max W = {dual_obj_terms}")
-
-        st.markdown("**Hubungan variabel Dual dengan kendala Primal:**")
-        for i, dname in enumerate(model.dual_var_names):
-            st.markdown(f"- {dname} berkorespondensi dengan kendala primal: *{model.constraint_names[i]}*")
-
-        st.markdown("**Kendala Dual** (-A^T y ≤ c):")
-        for i, dc_name in enumerate(model.dual_constraint_names):
-            row_dA = model.dual_A[i]
-            rhs_val = model.dual_b[i]
-            terms = " + ".join(
-                f"({row_dA[j]:.4g}) y_{{{j+1}}}" for j in range(m) if abs(row_dA[j]) > 1e-9
-            )
-            st.markdown(f"- {dc_name}: {terms} ≤ {rhs_val:.4f}")
-
-    st.markdown("---")
-    st.markdown('<div class="section-header">Shadow Price dan Strong Duality</div>', unsafe_allow_html=True)
-
-    if result.status == "Optimal" and result.shadow_prices is not None:
-        sp_rows = shadow_price_table(model, result)
-        df_sp = pd.DataFrame(sp_rows)
-        st.dataframe(df_sp, use_container_width=True, hide_index=True)
-
-        st.markdown(
-            '<div class="info-box">'
-            'Shadow price (harga bayangan) menunjukkan seberapa besar perubahan nilai optimal Z '
-            'jika batas kanan (RHS) kendala berubah sebesar satu satuan. '
-            'Untuk kendala <code>min_daya_harian</code>, shadow price bernilai positif sebesar tarif per kWh '
-            'ketika kendala aktif, yang artinya kenaikan target energi harian 1 kWh menaikkan biaya minimum sebesar nilai tersebut.'
-            '</div>',
             unsafe_allow_html=True,
         )
+        render_tableau_section(model, result, iter_idx)
 
         st.markdown("---")
-        st.markdown('<div class="section-header">Verifikasi Strong Duality</div>', unsafe_allow_html=True)
-
-        sd = verify_strong_duality(result)
-        c_sd1, c_sd2, c_sd3 = st.columns(3)
-        with c_sd1:
-            st.metric("Nilai Optimal Primal (Z*)", f"Rp {sd['primal_obj']:,.4f}" if sd['primal_obj'] is not None else "-")
-        with c_sd2:
-            st.metric("Nilai Optimal Dual (W*)", f"Rp {sd['dual_obj']:,.4f}" if sd['dual_obj'] is not None else "-")
-        with c_sd3:
-            gap_label = f"{sd['gap']:.2e}" if sd['gap'] is not None else "-"
-            st.metric("|Z* - W*|", gap_label)
-
-        if sd["verified"]:
-            st.success(
-                f"Strong Duality TERPENUHI: |Z* - W*| = {sd['gap']:.2e} ≤ ε = {sd['epsilon']:.2e}"
-            )
-        else:
-            st.error(sd["note"])
-
-        with st.expander("Penjelasan Konvensi Strong Duality"):
-            st.markdown(
-                f"""
-Teorema Strong Duality menyatakan bahwa jika masalah Primal dan Dual sama-sama memiliki solusi optimal, maka nilai optimalnya identik:
-
-**Z* = W***
-
-Verifikasi numerik menggunakan toleransi ε = `{sd['epsilon']}`:
-
-| Kondisi | Keterangan |
-|---|---|
-| \\|Z* - W*\\| ≤ ε | Strong Duality terpenuhi |
-
-**Konvensi tanda yang digunakan:**
-- Primal: minimisasi, semua kendala dikonversi ke bentuk standar `A x ≤ b` (dengan `x ≥ 0`)
-- Dual: maksimasi `W = -b^T y`, kendala `-A^T y ≤ c`, dengan `y ≥ 0`
-- Shadow price = nilai variabel dual `y_i` di solusi optimal = reduced cost variabel slack `s_i` pada baris objective tableau akhir
-"""
-            )
-    else:
-        st.info(f"Verifikasi Strong Duality hanya tersedia pada status Optimal. Status saat ini: {result.status}")
+        st.markdown('<div class="section-header">Iterasi Grafik RHS</div>', unsafe_allow_html=True)
+        render_rhs_chart(model, result, iter_idx)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

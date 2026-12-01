@@ -8,9 +8,11 @@ import streamlit as st
 
 
 DEFAULT_DEVICES = pd.DataFrame([
-    {"Nama Perangkat": "Kipas Angin",           "Kategori": "Pendingin",      "Daya (Watt)": 50,  "Min Jam/Hari": 0,  "Maks Jam/Hari": 18},
-    {"Nama Perangkat": "Laptop dan Monitor",     "Kategori": "Produktivitas",  "Daya (Watt)": 90,  "Min Jam/Hari": 6,  "Maks Jam/Hari": 16},
-    {"Nama Perangkat": "Rice Cooker Mode Warm",  "Kategori": "Dapur",          "Daya (Watt)": 70,  "Min Jam/Hari": 4,  "Maks Jam/Hari": 12},
+    {"Nama Perangkat": "Kipas Angin",   "Kategori": "Pendingin",     "Daya (Watt)": 50,  "Min Jam/Hari": 3, "Maks Jam/Hari": 20},
+    {"Nama Perangkat": "Laptop",        "Kategori": "Produktivitas", "Daya (Watt)": 60,  "Min Jam/Hari": 2, "Maks Jam/Hari": 8},
+    {"Nama Perangkat": "Handphone",     "Kategori": "Lainnya",       "Daya (Watt)": 38,  "Min Jam/Hari": 1, "Maks Jam/Hari": 5},
+    {"Nama Perangkat": "Rice Cooker",   "Kategori": "Dapur",         "Daya (Watt)": 120, "Min Jam/Hari": 0, "Maks Jam/Hari": 3},
+    {"Nama Perangkat": "Panci Listrik", "Kategori": "Dapur",         "Daya (Watt)": 150, "Min Jam/Hari": 0, "Maks Jam/Hari": 1},
 ])
 
 COLUMN_CONFIG = {
@@ -46,10 +48,10 @@ def render_sidebar() -> tuple[pd.DataFrame, float, float]:
         min_energy_kwh = st.number_input(
             "Minimal Daya Listrik (kWh) Harian",
             min_value=0.0,
-            value=2.0,
+            value=1.0,
             step=0.5,
             format="%.2f",
-            help="Kebutuhan minimal konsumsi energi listrik harian untuk hunian/kos (default 2,00 kWh sesuai standar layak PLN).",
+            help="Kebutuhan minimal konsumsi energi listrik harian (default 1,00 kWh).",
         )
 
         st.markdown("---")

@@ -4,13 +4,11 @@ Aplikasi web berbasis **Streamlit** untuk meminimalkan biaya konsumsi listrik ha
 
 ## Fitur Utama
 
-- Parameter global: Tarif Listrik (Rp/kWh) dan Minimal Daya Listrik (kWh) Harian (default `2.00 kWh`)
+- Parameter global: Tarif Listrik (Rp/kWh) dan Minimal Daya Listrik (kWh) Harian (default `1.00 kWh`)
+- Data awal 5 perangkat: Kipas Angin (50W, 3-20 jam), Laptop (60W, 2-8 jam), Handphone (38W, 1-5 jam), Rice Cooker (120W, 0-3 jam), dan Panci Listrik (150W, 0-1 jam)
 - Input perangkat elektronik yang fleksibel (tambah, ubah, hapus)
 - Solver Dual Simplex kustom dengan perekaman riwayat setiap iterasi
-- Visualisasi tableau interaktif dengan highlight pivot (baris, kolom, elemen)
-- Grafik RHS per iterasi untuk memantau kelayakan primal
-- Formulasi Primal dan Dual lengkap (`min c^T x, A x <= b` dan `max -b^T y, -A^T y <= c`)
-- Shadow price setiap kendala dan verifikasi Strong Duality dengan toleransi numerik
+- Tampilan 2 tab ringkas: **Ringkasan** dan **Proses** (satu slider iterasi menggerakkan Iterasi Tabel dan Iterasi Grafik RHS secara bersamaan)
 - Desain adaptif tema browser & Streamlit (aman di mode terang maupun gelap)
 
 ## Cara Menjalankan Lokal
@@ -50,20 +48,6 @@ simplex-dual-simulation/
 └── tests/
     └── test_solver.py      # Unit test
 ```
-
-## Konvensi Dual Simplex & Dualitas
-
-| Aspek | Konvensi |
-|---|---|
-| Model Primal | Minimisasi `Z = c^T x`, kendala batas `-x_i <= -L_i`, `x_i <= U_i`, dan kendala energi `-sum((P_i/1000) x_i) <= -E_min` |
-| Model Dual | Maksimasi `W = -b^T y`, kendala `-A^T y <= c`, `y >= 0` |
-| Baris objective | Reduced cost = `Cj - Zj` |
-| Dual-feasible awal | Semua reduced cost `>= 0` |
-| Leaving variable | Baris RHS paling negatif |
-| Entering variable | Minimum rasio `rc_j / |a_rj|` untuk `a_rj < 0` |
-| Tie-breaking | Indeks baris/kolom terkecil |
-| Toleransi feasibility | `1e-9` |
-| Toleransi duality | `1e-6` |
 
 ## Dependensi
 

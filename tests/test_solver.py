@@ -17,23 +17,25 @@ from src.validation import validate_devices, validate_min_energy
 
 def make_default_devices():
     return [
-        Device("Kipas Angin",           "Pendingin",      50,  0,  18),
-        Device("Laptop dan Monitor",    "Produktivitas",  90,  6,  16),
-        Device("Rice Cooker Mode Warm", "Dapur",          70,  4,  12),
+        Device("Kipas Angin",   "Pendingin",     50,  3, 20),
+        Device("Laptop",        "Produktivitas", 60,  2, 8),
+        Device("Handphone",     "Lainnya",       38,  1, 5),
+        Device("Rice Cooker",   "Dapur",         120, 0, 3),
+        Device("Panci Listrik", "Dapur",         150, 0, 1),
     ]
 
 
 TARIFF = 1444.70
 
 
-# ── Test 1: Model dengan solusi optimal (default 2.0 kWh) ────────────────────
+# ── Test 1: Model dengan solusi optimal (default 1.0 kWh) ────────────────────
 def test_optimal_solution():
     devices = make_default_devices()
-    model = build_primal_model(devices, TARIFF, 2.0)
+    model = build_primal_model(devices, TARIFF, 1.0)
     result = run_dual_simplex(model)
     assert result.status == "Optimal"
     assert result.objective_value is not None
-    assert abs(result.objective_value - 2.0 * TARIFF) < 1e-4
+    assert abs(result.objective_value - 1.0 * TARIFF) < 1e-4
 
     total_kwh = 0.0
     for i, dev in enumerate(devices):
@@ -41,7 +43,7 @@ def test_optimal_solution():
         assert xi >= dev.min_hours - 1e-6, f"x_{i} < min: {xi} < {dev.min_hours}"
         assert xi <= dev.max_hours + 1e-6, f"x_{i} > max: {xi} > {dev.max_hours}"
         total_kwh += (dev.power_watt / 1000.0) * xi
-    assert total_kwh >= 2.0 - 1e-6
+    assert total_kwh >= 1.0 - 1e-6
 
 
 # ── Test 2: Minimal daya = 0 kWh ─────────────────────────────────────────────
@@ -50,15 +52,14 @@ def test_min_energy_zero():
     model = build_primal_model(devices, TARIFF, 0.0)
     result = run_dual_simplex(model)
     assert result.status == "Optimal"
-    # Solusi optimal berada di batas bawah setiap perangkat
     expected_obj = sum(d.cost_per_hour(TARIFF) * d.min_hours for d in devices)
     assert abs(result.objective_value - expected_obj) < 1e-4
 
 
-# ── Test 3: Minimal daya = kapasitas maksimum semua perangkat (3.18 kWh) ─────
+# ── Test 3: Minimal daya = kapasitas maksimum semua perangkat (2.18 kWh) ─────
 def test_min_energy_at_max_capacity():
     devices = make_default_devices()
-    max_kwh = sum((d.power_watt / 1000.0) * d.max_hours for d in devices)  # 3.18 kWh
+    max_kwh = sum((d.power_watt / 1000.0) * d.max_hours for d in devices)  # 2.18 kWh
     model = build_primal_model(devices, TARIFF, max_kwh)
     result = run_dual_simplex(model)
     assert result.status == "Optimal"
@@ -69,7 +70,7 @@ def test_min_energy_at_max_capacity():
 # ── Test 4: Minimal daya melebihi kapasitas maksimum → Infeasible ────────────
 def test_min_energy_exceeds_max_capacity():
     devices = make_default_devices()
-    model = build_primal_model(devices, TARIFF, 4.0)  # max hanya 3.18 kWh
+    model = build_primal_model(devices, TARIFF, 3.0)  # max hanya 2.18 kWh
     result = run_dual_simplex(model)
     assert result.status == "Infeasible"
 
@@ -98,7 +99,7 @@ def test_negative_min_energy_validation():
 # ── Test 7: Model dengan RHS negatif di tableau awal ─────────────────────────
 def test_negative_rhs_initial():
     devices = make_default_devices()
-    model = build_primal_model(devices, TARIFF, 2.0)
+    model = build_primal_model(devices, TARIFF, 1.0)
     T, _ = build_initial_tableau(model)
     rhs = T[:model.n_constraints, -1]
     assert np.any(rhs < 0), "Harus ada RHS negatif di tableau awal"
@@ -130,7 +131,7 @@ def test_degenerate_case():
 # ── Test 10: Verifikasi Strong Duality di berbagai skenario ──────────────────
 def test_strong_duality():
     devices = make_default_devices()
-    for target_kwh in [0.0, 0.5, 2.0, 3.18]:
+    for target_kwh in [0.0, 0.308, 1.0, 2.18]:
         model = build_primal_model(devices, TARIFF, target_kwh)
         result = run_dual_simplex(model)
         assert result.status == "Optimal", f"Gagal optimal pada target {target_kwh} kWh"
