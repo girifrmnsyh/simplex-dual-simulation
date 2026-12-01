@@ -33,20 +33,17 @@ def _style_tableau(df: pd.DataFrame, pivot_row: int | None, pivot_col: int | Non
         styles = pd.DataFrame("", index=data.index, columns=data.columns)
 
         if pivot_row is not None and pivot_col is not None:
-            # Baris pivot
-            styles.iloc[pivot_row, :] = f"background-color: {COLOR_PIVOT_ROW};"
+            # Baris pivot (teks gelap eksplisit agar terbaca di tema terang & gelap)
+            styles.iloc[pivot_row, :] = f"background-color: {COLOR_PIVOT_ROW}; color: #121212;"
             # Kolom pivot
-            styles.iloc[:, pivot_col] = f"background-color: {COLOR_PIVOT_COL};"
+            styles.iloc[:, pivot_col] = f"background-color: {COLOR_PIVOT_COL}; color: #121212;"
             # Sel pivot
             styles.iloc[pivot_row, pivot_col] = (
-                f"background-color: {COLOR_PIVOT_CELL}; color: white; font-weight: bold;"
+                f"background-color: {COLOR_PIVOT_CELL}; color: #ffffff; font-weight: bold;"
             )
 
         # Baris objective (terakhir)
-        styles.iloc[-1, :] = f"background-color: {COLOR_OBJ_ROW}; font-style: italic;"
-        if pivot_row is not None and pivot_col is not None:
-            # Jangan timpa highlight pivot jika berlaku di baris objective
-            pass
+        styles.iloc[-1, :] = f"background-color: {COLOR_OBJ_ROW}; color: #121212; font-style: italic;"
 
         return styles
 

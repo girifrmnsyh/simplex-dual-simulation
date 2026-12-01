@@ -67,14 +67,15 @@ def _select_entering(
     ratios = np.full(n_cols, np.inf)
     for j in range(n_cols):
         if pivot_row_entries[j] < -RATIO_TOL:
-            ratio = rc[j] / abs(pivot_row_entries[j])
-            if ratio >= -RATIO_TOL:
-                ratios[j] = ratio
+            if rc[j] >= -FEASIBILITY_TOL:
+                ratios[j] = max(0.0, float(rc[j])) / abs(float(pivot_row_entries[j]))
 
     if np.all(np.isinf(ratios)):
         return None, None
 
-    entering = int(np.argmin(ratios))
+    min_ratio = float(np.min(ratios))
+    tie_candidates = np.where(ratios <= min_ratio + RATIO_TOL)[0]
+    entering = int(tie_candidates[0])
     return entering, ratios
 
 
@@ -242,8 +243,8 @@ def run_dual_simplex(model: PrimalDualModel) -> SolverResult:
         slack_col = n + j
         shadow_prices[j] = rc_final[slack_col]
 
-    # Nilai objective dual = b^T * shadow_prices (verifikasi strong duality)
-    dual_obj = float(model.b @ shadow_prices)
+    # Nilai objective dual = (-b)^T * shadow_prices = dual_c^T * shadow_prices
+    dual_obj = float(model.dual_c @ shadow_prices)
 
     return SolverResult(
         status="Optimal",

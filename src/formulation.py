@@ -15,6 +15,12 @@ Tableau disusun sebagai:
 Reduced cost baris objective = c_j - Z_j  (konvensi minimisasi).
 Dual-feasible jika semua reduced cost >= 0 pada iterasi awal.
 Primal-feasible jika semua b_i >= 0.
+
+Konvensi Dualitas
+=================
+Primal : min Z = c^T x    s.t.   A x <= b,   x >= 0
+Dual   : max W = -b^T y   s.t.  -A^T y <= c, y >= 0
+Nilai variabel dual y_i sama dengan shadow price (reduced cost variabel slack s_i pada solusi optimal).
 """
 from __future__ import annotations
 from typing import List, Tuple
@@ -26,8 +32,7 @@ from src.models import Device, PrimalDualModel
 def build_primal_model(
     devices: List[Device],
     tariff: float,
-    fan_target: float,
-    fan_device_index: int,          # indeks perangkat kipas angin dalam list devices
+    min_energy_kwh: float,
 ) -> PrimalDualModel:
     """
     Bangun model LP Primal dari daftar Device.
@@ -38,16 +43,16 @@ def build_primal_model(
         (a) -x_i <= -L_i     (batas bawah, mengubah >= menjadi <=)
         (b)  x_i <= U_i      (batas atas)
 
-    Kendala target kipas:
-        (c) -x_fan <= -H_fan  (target minimum kipas)
+    Kendala minimal daya listrik harian (kWh):
+        (c) -sum((P_i / 1000) * x_i) <= -min_energy_kwh
+            (ekuivalen dengan sum((P_i / 1000) * x_i) >= min_energy_kwh)
 
-    Jumlah kendala = 2*n + 1  (1 untuk target kipas).
-    Namun kendala (c) redundan jika fan_target == 0, kita tetap sertakan agar konsisten.
+    Jumlah kendala = 2*n + 1.
     """
     n = len(devices)
     costs = np.array([d.cost_per_hour(tariff) for d in devices], dtype=float)
+    energy_coeffs = np.array([d.power_watt / 1000.0 for d in devices], dtype=float)
 
-    # Bangun A dan b untuk n perangkat x 2 kendala batas + 1 kendala kipas
     rows_A = []
     rows_b = []
     c_names = []
@@ -70,12 +75,10 @@ def build_primal_model(
         c_names.append(f"ub_{dev.name}")
         senses.append("<=")
 
-    # Kendala target kipas: -x_fan <= -H_fan
-    row_fan = np.zeros(n)
-    row_fan[fan_device_index] = -1.0
-    rows_A.append(row_fan)
-    rows_b.append(-fan_target)
-    c_names.append(f"target_kipas")
+    # Kendala minimal daya listrik harian: -sum((P_i/1000) * x_i) <= -min_energy_kwh
+    rows_A.append(-energy_coeffs)
+    rows_b.append(-float(min_energy_kwh))
+    c_names.append("min_daya_harian")
     senses.append("<=")
 
     A = np.array(rows_A, dtype=float)
@@ -84,13 +87,12 @@ def build_primal_model(
 
     var_names = [d.name for d in devices]
 
-    # Turunkan model Dual
-    # Primal: min c^T x  s.t. Ax <= b, x >= 0
-    # Dual  : max b^T y  s.t. A^T y <= c, y >= 0  (karena primal minimisasi dengan <=)
-    # Karena semua kendala primal bertipe <=, variabel dual y_i >= 0.
-    dual_c = b.copy()           # koefisien fungsi tujuan dual: max b^T y
-    dual_A = A.T.copy()         # (n x m)
-    dual_b = costs.copy()       # RHS dual: A^T y <= c
+    # Turunkan model Dual:
+    # Primal: min c^T x   s.t.  A x <= b,   x >= 0
+    # Dual  : max -b^T y  s.t. -A^T y <= c, y >= 0
+    dual_c = -b.copy()           # koefisien fungsi tujuan dual: max (-b)^T y
+    dual_A = -A.T.copy()         # matriks kendala dual (n x m): (-A^T) y <= c
+    dual_b = costs.copy()        # RHS dual: c
     dual_var_names = [f"y_{i+1}" for i in range(m)]
     dual_constraint_names = [f"dual_{v}" for v in var_names]
 
@@ -126,7 +128,6 @@ def build_initial_tableau(model: PrimalDualModel) -> Tuple[np.ndarray, List[int]
     n = model.n_vars
     m = model.n_constraints
 
-    # Tableau berukuran (m+1) x (n+m+1)
     T = np.zeros((m + 1, n + m + 1), dtype=float)
 
     # Baris kendala
@@ -135,7 +136,6 @@ def build_initial_tableau(model: PrimalDualModel) -> Tuple[np.ndarray, List[int]
     T[:m, -1] = model.b
 
     # Baris objective: reduced cost = c_j - Z_j
-    # Pada basis awal (slack basis), Z_j = 0, jadi reduced cost = c_j
     T[m, :n] = model.c
 
     basis = list(range(n, n + m))

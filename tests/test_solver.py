@@ -7,11 +7,12 @@ import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import numpy as np
-import pytest
+import pandas as pd
 from src.models import Device
-from src.formulation import build_primal_model
+from src.formulation import build_primal_model, build_initial_tableau
 from src.solver import run_dual_simplex
 from src.dual import verify_strong_duality
+from src.validation import validate_devices, validate_min_energy
 
 
 def make_default_devices():
@@ -23,126 +24,129 @@ def make_default_devices():
 
 
 TARIFF = 1444.70
-FAN_IDX = 0
 
 
-# ── Test 1: Model dengan solusi optimal ──────────────────────────────────────
+# ── Test 1: Model dengan solusi optimal (default 2.0 kWh) ────────────────────
 def test_optimal_solution():
     devices = make_default_devices()
-    model = build_primal_model(devices, TARIFF, 12.0, FAN_IDX)
+    model = build_primal_model(devices, TARIFF, 2.0)
     result = run_dual_simplex(model)
     assert result.status == "Optimal"
     assert result.objective_value is not None
-    assert result.objective_value >= 0
-    # Solusi harus memenuhi batas
+    assert abs(result.objective_value - 2.0 * TARIFF) < 1e-4
+
+    total_kwh = 0.0
     for i, dev in enumerate(devices):
         xi = result.x_values[i]
         assert xi >= dev.min_hours - 1e-6, f"x_{i} < min: {xi} < {dev.min_hours}"
         assert xi <= dev.max_hours + 1e-6, f"x_{i} > max: {xi} > {dev.max_hours}"
+        total_kwh += (dev.power_watt / 1000.0) * xi
+    assert total_kwh >= 2.0 - 1e-6
 
 
-# ── Test 2: Target kipas = 0 ─────────────────────────────────────────────────
-def test_fan_target_zero():
+# ── Test 2: Minimal daya = 0 kWh ─────────────────────────────────────────────
+def test_min_energy_zero():
     devices = make_default_devices()
-    model = build_primal_model(devices, TARIFF, 0.0, FAN_IDX)
+    model = build_primal_model(devices, TARIFF, 0.0)
     result = run_dual_simplex(model)
     assert result.status == "Optimal"
-    # Kipas boleh di batas bawah (min 0 jam)
-    assert result.x_values[FAN_IDX] >= -1e-6
+    # Solusi optimal berada di batas bawah setiap perangkat
+    expected_obj = sum(d.cost_per_hour(TARIFF) * d.min_hours for d in devices)
+    assert abs(result.objective_value - expected_obj) < 1e-4
 
 
-# ── Test 3: Target kipas = batas maksimum kipas ───────────────────────────────
-def test_fan_target_at_max():
+# ── Test 3: Minimal daya = kapasitas maksimum semua perangkat (3.18 kWh) ─────
+def test_min_energy_at_max_capacity():
     devices = make_default_devices()
-    fan_max = devices[FAN_IDX].max_hours  # 18
-    model = build_primal_model(devices, TARIFF, fan_max, FAN_IDX)
+    max_kwh = sum((d.power_watt / 1000.0) * d.max_hours for d in devices)  # 3.18 kWh
+    model = build_primal_model(devices, TARIFF, max_kwh)
     result = run_dual_simplex(model)
     assert result.status == "Optimal"
-    assert abs(result.x_values[FAN_IDX] - fan_max) < 1e-4
+    for i, dev in enumerate(devices):
+        assert abs(result.x_values[i] - dev.max_hours) < 1e-4
 
 
-# ── Test 4: Target kipas melebihi batas maksimum → infeasible ────────────────
-def test_fan_target_exceeds_max():
+# ── Test 4: Minimal daya melebihi kapasitas maksimum → Infeasible ────────────
+def test_min_energy_exceeds_max_capacity():
     devices = make_default_devices()
-    fan_max = devices[FAN_IDX].max_hours  # 18
-    # target 20 jam, tapi max hanya 18 → infeasible
-    model = build_primal_model(devices, TARIFF, 20.0, FAN_IDX)
+    model = build_primal_model(devices, TARIFF, 4.0)  # max hanya 3.18 kWh
     result = run_dual_simplex(model)
     assert result.status == "Infeasible"
 
 
-# ── Test 5: Jam min > jam max → validasi harus menolak (cek dari validation.py)
+# ── Test 5: Jam min > jam max → validasi harus menolak ───────────────────────
 def test_min_greater_than_max_validation():
-    import pandas as pd
-    from src.validation import validate_devices
     df = pd.DataFrame([{
         "Nama Perangkat": "Kipas Angin",
         "Kategori": "Pendingin",
         "Daya (Watt)": 50,
         "Min Jam/Hari": 15,
-        "Maks Jam/Hari": 10,  # min > max
+        "Maks Jam/Hari": 10,
     }])
     ok, errors = validate_devices(df)
     assert not ok
     assert any("maksimum" in e.lower() or "minimum" in e.lower() for e in errors)
 
 
-# ── Test 6: Model dengan RHS negatif di tableau awal (terpenuhi secara alami) ─
+# ── Test 6: Minimal daya negatif → validasi harus menolak ────────────────────
+def test_negative_min_energy_validation():
+    ok, errors = validate_min_energy(-1.0)
+    assert not ok
+    assert len(errors) > 0
+
+
+# ── Test 7: Model dengan RHS negatif di tableau awal ─────────────────────────
 def test_negative_rhs_initial():
-    # Jika min_hours > 0, baris lb menghasilkan RHS = -min_hours < 0
     devices = make_default_devices()
-    model = build_primal_model(devices, TARIFF, 12.0, FAN_IDX)
-    from src.formulation import build_initial_tableau
-    T, basis = build_initial_tableau(model)
-    # Periksa ada RHS negatif di awal
+    model = build_primal_model(devices, TARIFF, 2.0)
+    T, _ = build_initial_tableau(model)
     rhs = T[:model.n_constraints, -1]
-    assert np.any(rhs < 0), "Harus ada RHS negatif di tableau awal untuk kasus ini"
-    # Solver tetap harus optimal
+    assert np.any(rhs < 0), "Harus ada RHS negatif di tableau awal"
     result = run_dual_simplex(model)
     assert result.status == "Optimal"
 
 
-# ── Test 7: Model infeasible (konflik kendala secara eksplisit) ───────────────
+# ── Test 8: Model infeasible (konflik kendala secara eksplisit) ───────────────
 def test_infeasible_explicit():
-    # Perangkat dengan min > max akan membuat infeasible setelah masuk solver
-    # Karena kita bypass validation, langsung bangun model dengan min > max
     devices = [Device("Kipas Angin", "Pendingin", 50, 20, 18)]  # min > max!
-    model = build_primal_model(devices, TARIFF, 0.0, 0)
+    model = build_primal_model(devices, TARIFF, 0.0)
     result = run_dual_simplex(model)
     assert result.status == "Infeasible"
 
 
-# ── Test 8: Degenerasi (rasio pivot sama) ─────────────────────────────────────
+# ── Test 9: Kasus degenerasi / rasio pivot sama ──────────────────────────────
 def test_degenerate_case():
-    # Buat dua perangkat identik agar rasio tie-breaking aktif
     devices = [
-        Device("Kipas A", "Pendingin", 50, 5, 10),
-        Device("Kipas B", "Pendingin", 50, 5, 10),
+        Device("Perangkat A", "Lainnya", 50, 5, 10),
+        Device("Perangkat B", "Lainnya", 50, 5, 10),
     ]
-    model = build_primal_model(devices, TARIFF, 5.0, 0)
-    result = run_dual_simplex(model)
-    assert result.status in ("Optimal", "Infeasible")
-
-
-# ── Test 10: Verifikasi Strong Duality ───────────────────────────────────────
-def test_strong_duality():
-    devices = make_default_devices()
-    model = build_primal_model(devices, TARIFF, 12.0, FAN_IDX)
+    model = build_primal_model(devices, TARIFF, 0.8)
     result = run_dual_simplex(model)
     assert result.status == "Optimal"
     sd = verify_strong_duality(result)
-    assert sd["verified"], f"Strong Duality gagal: {sd['note']}"
-    assert sd["gap"] < 1e-6
+    assert sd["verified"]
+
+
+# ── Test 10: Verifikasi Strong Duality di berbagai skenario ──────────────────
+def test_strong_duality():
+    devices = make_default_devices()
+    for target_kwh in [0.0, 0.5, 2.0, 3.18]:
+        model = build_primal_model(devices, TARIFF, target_kwh)
+        result = run_dual_simplex(model)
+        assert result.status == "Optimal", f"Gagal optimal pada target {target_kwh} kWh"
+        sd = verify_strong_duality(result)
+        assert sd["verified"], f"Strong Duality gagal pada {target_kwh} kWh: {sd['note']}"
+        assert sd["gap"] < 1e-6
 
 
 if __name__ == "__main__":
-    # Jalankan test secara manual
     tests = [
         test_optimal_solution,
-        test_fan_target_zero,
-        test_fan_target_at_max,
-        test_fan_target_exceeds_max,
+        test_min_energy_zero,
+        test_min_energy_at_max_capacity,
+        test_min_energy_exceeds_max_capacity,
         test_min_greater_than_max_validation,
+        test_negative_min_energy_validation,
         test_negative_rhs_initial,
         test_infeasible_explicit,
         test_degenerate_case,

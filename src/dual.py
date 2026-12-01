@@ -3,7 +3,6 @@ dual.py
 Fungsi untuk menampilkan formulasi Dual dan verifikasi Strong Duality.
 """
 from __future__ import annotations
-import numpy as np
 from src.models import PrimalDualModel, SolverResult
 
 STRONG_DUALITY_EPS = 1e-6
@@ -45,16 +44,16 @@ def verify_strong_duality(result: SolverResult) -> dict:
 
 def shadow_price_table(model: PrimalDualModel, result: SolverResult) -> list[dict]:
     """
-    Kembalikan list of dict berisi label kendala dan shadow price-nya.
-    Shadow price dari kendala batas bawah lb: nilai >= 0.
-    Shadow price dari kendala batas atas ub: nilai >= 0.
+    Kembalikan list of dict berisi label kendala, satuan, dan shadow price-nya.
     """
     rows = []
     if result.shadow_prices is None:
         return rows
     for i, cname in enumerate(model.constraint_names):
+        unit = "Rp/kWh" if cname == "min_daya_harian" else "Rp/jam"
         rows.append({
             "Kendala": cname,
-            "Shadow Price (Rp/jam)": float(result.shadow_prices[i]),
+            "Shadow Price": round(float(result.shadow_prices[i]), 4),
+            "Satuan": unit,
         })
     return rows

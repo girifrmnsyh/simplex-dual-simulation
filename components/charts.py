@@ -10,27 +10,23 @@ import streamlit as st
 
 from src.models import IterationSnapshot, SolverResult, PrimalDualModel
 
-# ---- Palet warna ----
+# ---- Palet warna adaptif tema ----
 COLOR_ACCENT     = "#ff5a20"
-COLOR_SECONDARY  = "#121212"
-COLOR_BG         = "#f5f2ed"
-COLOR_FEASIBLE   = "#4caf50"
+COLOR_FEASIBLE   = "#3d9970"
 COLOR_INFEASIBLE = "#ff5a20"
-COLOR_GRID       = "#e0dbd4"
 
 
 def _make_rhs_chart(snap: IterationSnapshot, model: PrimalDualModel) -> go.Figure:
     """Grafik batang horizontal RHS — mengikuti iterasi aktif."""
     m = model.n_constraints
     rhs = snap.rhs[:m]
-    n = model.n_vars
     basis_labels = [
         (model.var_names + [f"s{i+1}" for i in range(m)])[snap.basis[i]]
         for i in range(m)
     ]
     constraint_labels = model.constraint_names
 
-    colors = [COLOR_INFEASIBLE if v < 0 else COLOR_FEASIBLE for v in rhs]
+    colors = [COLOR_INFEASIBLE if v < -1e-9 else COLOR_FEASIBLE for v in rhs]
     text_labels = [f"{v:.4f}" for v in rhs]
 
     fig = go.Figure()
@@ -44,29 +40,28 @@ def _make_rhs_chart(snap: IterationSnapshot, model: PrimalDualModel) -> go.Figur
         cliponaxis=False,
     ))
 
-    fig.add_vline(x=0, line_width=2, line_dash="dash", line_color=COLOR_SECONDARY)
+    fig.add_vline(x=0, line_width=2, line_dash="dash", line_color="rgba(128, 128, 128, 0.75)")
 
     max_abs = max(abs(rhs).max(), 1.0)
     fig.update_layout(
         title=dict(
             text=f"RHS Kendala — Iterasi {snap.iteration}",
-            font=dict(size=14, color=COLOR_SECONDARY),
+            font=dict(size=14),
         ),
         xaxis=dict(
             title="Nilai RHS",
             range=[-max_abs * 1.3, max_abs * 1.3],
             zeroline=True,
-            zerolinecolor=COLOR_SECONDARY,
-            gridcolor=COLOR_GRID,
+            zerolinecolor="rgba(128, 128, 128, 0.55)",
+            gridcolor="rgba(128, 128, 128, 0.18)",
         ),
         yaxis=dict(
             title="Kendala (Variabel Basis)",
             automargin=True,
             tickfont=dict(size=11),
         ),
-        plot_bgcolor=COLOR_BG,
-        paper_bgcolor=COLOR_BG,
-        font=dict(color=COLOR_SECONDARY),
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
         margin=dict(l=20, r=60, t=50, b=20),
         height=max(300, m * 50),
     )
@@ -92,7 +87,7 @@ def render_rhs_chart(model: PrimalDualModel, result: SolverResult):
 
     snap = result.iterations[iter_idx]
     fig = _make_rhs_chart(snap, model)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, use_container_width=True, theme="streamlit")
 
     # Anotasi perubahan RHS antar iterasi
     if iter_idx > 0:
@@ -127,7 +122,6 @@ def render_cost_chart_full(
     individual_costs = x_values[:len(device_names)] * cost_coefficients[:len(device_names)]
     total = individual_costs.sum()
 
-    # Filter biaya > 0
     labels = []
     vals = []
     for name, cost in zip(device_names, individual_costs):
@@ -139,13 +133,13 @@ def render_cost_chart_full(
         st.info("Tidak ada biaya positif untuk ditampilkan.")
         return
 
-    colors = [COLOR_ACCENT, COLOR_SECONDARY, "#a0998f", "#d4cfc8", "#7a7570", "#c8c0b4"]
+    colors = [COLOR_ACCENT, "#3d3935", "#8f887f", "#b8b1a7", "#6b6560", "#d4cfc8"]
 
     fig = go.Figure(go.Pie(
         labels=labels,
         values=vals,
         hole=0.5,
-        marker=dict(colors=colors[:len(labels)], line=dict(color="#ffffff", width=2)),
+        marker=dict(colors=colors[:len(labels)], line=dict(color="rgba(255,255,255,0.35)", width=1.5)),
         textinfo="label+percent",
         textfont=dict(size=12),
     ))
@@ -153,14 +147,13 @@ def render_cost_chart_full(
     fig.update_layout(
         title=dict(
             text=f"Distribusi Biaya Listrik Harian<br><sub>Total: Rp {total:,.2f}</sub>",
-            font=dict(size=14, color=COLOR_SECONDARY),
+            font=dict(size=14),
         ),
-        plot_bgcolor=COLOR_BG,
-        paper_bgcolor=COLOR_BG,
-        font=dict(color=COLOR_SECONDARY),
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
         showlegend=True,
         legend=dict(orientation="v", x=1.02, y=0.5),
         margin=dict(l=20, r=20, t=70, b=20),
         height=360,
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, use_container_width=True, theme="streamlit")

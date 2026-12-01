@@ -3,7 +3,7 @@ validation.py
 Fungsi validasi input perangkat dan parameter global.
 """
 from __future__ import annotations
-from typing import List, Tuple, Optional
+from typing import List, Tuple
 import pandas as pd
 
 
@@ -17,15 +17,10 @@ def validate_tariff(tariff: float) -> ValidationResult:
     return len(errors) == 0, errors
 
 
-def validate_fan_target(target_hours: float, fan_max: Optional[float]) -> ValidationResult:
+def validate_min_energy(min_energy_kwh: float) -> ValidationResult:
     errors = []
-    if target_hours < 0 or target_hours > 24:
-        errors.append("Target pemakaian kipas angin harus berada dalam rentang 0 sampai 24 jam/hari.")
-    if fan_max is not None and target_hours > fan_max:
-        errors.append(
-            f"Target pemakaian kipas angin ({target_hours} jam) melebihi batas maksimum "
-            f"kipas angin ({fan_max} jam). Naikkan batas maksimum atau turunkan target."
-        )
+    if min_energy_kwh < 0:
+        errors.append("Minimal daya listrik harian (kWh) tidak boleh negatif.")
     return len(errors) == 0, errors
 
 
@@ -86,44 +81,21 @@ def validate_devices(df: pd.DataFrame) -> ValidationResult:
     return len(errors) == 0, errors
 
 
-def find_fan_row(df: pd.DataFrame) -> Optional[int]:
-    """Mengembalikan indeks baris kipas angin (berdasarkan kategori 'Pendingin'), atau None."""
-    fans = df[df["Kategori"].str.strip().str.lower() == "pendingin"]
-    if fans.empty:
-        return None
-    return fans.index[0]
-
-
 def validate_all(
     df: pd.DataFrame,
     tariff: float,
-    fan_target: float,
+    min_energy_kwh: float,
 ) -> ValidationResult:
-    """Gabungan semua validasi."""
+    """Gabungan semua validasi input."""
     all_errors: List[str] = []
 
-    ok1, e1 = validate_tariff(tariff)
+    _, e1 = validate_tariff(tariff)
     all_errors.extend(e1)
 
-    ok2, e2 = validate_devices(df)
+    _, e2 = validate_min_energy(min_energy_kwh)
     all_errors.extend(e2)
 
-    # Hanya validasi fan_target jika tabel valid
-    fan_idx = find_fan_row(df) if ok2 else None
-    fan_max = None
-    if fan_idx is not None:
-        try:
-            fan_max = float(df.loc[fan_idx, "Maks Jam/Hari"])
-        except Exception:
-            pass
-
-    if fan_idx is None and fan_target > 0:
-        all_errors.append(
-            "Tidak ada perangkat berkategori 'Pendingin' (kipas angin). "
-            "Tambahkan kipas angin atau atur target kipas menjadi 0."
-        )
-    else:
-        ok3, e3 = validate_fan_target(fan_target, fan_max)
-        all_errors.extend(e3)
+    _, e3 = validate_devices(df)
+    all_errors.extend(e3)
 
     return len(all_errors) == 0, all_errors

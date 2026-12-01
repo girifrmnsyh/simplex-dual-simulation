@@ -28,7 +28,7 @@ COLUMN_CONFIG = {
 
 def render_sidebar() -> tuple[pd.DataFrame, float, float]:
     """
-    Render sidebar dan kembalikan (df_perangkat, tarif, fan_target).
+    Render sidebar dan kembalikan (df_perangkat, tarif, min_energy_kwh).
     """
     with st.sidebar:
         st.markdown("## Parameter Global")
@@ -43,14 +43,13 @@ def render_sidebar() -> tuple[pd.DataFrame, float, float]:
             help="Sesuaikan dengan golongan tarif PLN Anda.",
         )
 
-        fan_target = st.number_input(
-            "Target Pemakaian Kipas Angin (Jam/Hari)",
+        min_energy_kwh = st.number_input(
+            "Minimal Daya Listrik (kWh) Harian",
             min_value=0.0,
-            max_value=24.0,
-            value=12.0,
+            value=2.0,
             step=0.5,
-            format="%.1f",
-            help="Kebutuhan minimum durasi pemakaian kipas angin per hari.",
+            format="%.2f",
+            help="Kebutuhan minimal konsumsi energi listrik harian untuk hunian/kos (default 2,00 kWh sesuai standar layak PLN).",
         )
 
         st.markdown("---")
@@ -75,4 +74,4 @@ def render_sidebar() -> tuple[pd.DataFrame, float, float]:
             st.session_state["device_df"] = DEFAULT_DEVICES.copy()
             st.rerun()
 
-    return edited_df, tariff, fan_target
+    return edited_df, tariff, min_energy_kwh
