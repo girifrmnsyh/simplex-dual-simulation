@@ -1,6 +1,6 @@
 """
 charts.py
-Komponen visualisasi: grafik batang RHS dan grafik biaya optimal.
+Komponen visualisasi: grafik batang RHS, grafik biaya optimal, dan distribusi waktu pemakaian.
 """
 from __future__ import annotations
 from typing import List
@@ -9,6 +9,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.models import IterationSnapshot, SolverResult, PrimalDualModel
+from src.formatters import format_number, format_rupiah
 
 # ---- Palet warna adaptif tema ----
 COLOR_ACCENT     = "#ff5a20"
@@ -27,7 +28,7 @@ def _make_rhs_chart(snap: IterationSnapshot, model: PrimalDualModel) -> go.Figur
     constraint_labels = model.constraint_names
 
     colors = [COLOR_INFEASIBLE if v < -1e-9 else COLOR_FEASIBLE for v in rhs]
-    text_labels = [f"{v:.4f}" for v in rhs]
+    text_labels = [format_number(v) for v in rhs]
 
     fig = go.Figure()
     fig.add_trace(go.Bar(
@@ -115,11 +116,12 @@ def render_cost_chart_full(
         marker=dict(colors=colors[:len(labels)], line=dict(color="rgba(255,255,255,0.35)", width=1.5)),
         textinfo="label+percent",
         textfont=dict(size=12),
+        hovertemplate="%{label}<br>Rp %{value:,.0f} (%{percent})<extra></extra>",
     ))
 
     fig.update_layout(
         title=dict(
-            text=f"Distribusi Biaya Listrik Harian<br><sub>Total: Rp {total:,.2f}</sub>",
+            text=f"Distribusi Biaya Listrik Harian<br><sub>Total: {format_rupiah(total)}</sub>",
             font=dict(size=14),
         ),
         plot_bgcolor="rgba(0,0,0,0)",
@@ -128,5 +130,55 @@ def render_cost_chart_full(
         legend=dict(orientation="v", x=1.02, y=0.5),
         margin=dict(l=20, r=20, t=70, b=20),
         height=360,
+    )
+    st.plotly_chart(fig, use_container_width=True, theme="streamlit")
+
+
+def render_duration_chart(
+    device_names: List[str],
+    x_values: np.ndarray,
+):
+    """Grafik batang (barplot) distribusi waktu pemakaian optimal (jam/hari), diurutkan dari tertinggi."""
+    paired = [
+        (name, max(0.0, float(x_values[i])))
+        for i, name in enumerate(device_names)
+    ]
+    paired.sort(key=lambda item: item[1], reverse=True)
+
+    sorted_names = [item[0] for item in paired]
+    sorted_hours = [item[1] for item in paired]
+    text_labels = [f"{format_number(h)} jam" for h in sorted_hours]
+
+    max_hours = max(sorted_hours) if sorted_hours else 1.0
+    y_upper = max(max_hours * 1.18, 1.0)
+
+    fig = go.Figure(go.Bar(
+        x=sorted_names,
+        y=sorted_hours,
+        marker_color=COLOR_ACCENT,
+        text=text_labels,
+        textposition="outside",
+        cliponaxis=False,
+        hovertemplate="%{x}<br>Durasi: %{text}<extra></extra>",
+    ))
+
+    fig.update_layout(
+        title=dict(
+            text="Distribusi Waktu Pemakaian Optimal (Jam/Hari)",
+            font=dict(size=14),
+        ),
+        xaxis=dict(
+            title="Perangkat",
+            automargin=True,
+        ),
+        yaxis=dict(
+            title="Durasi (Jam/Hari)",
+            range=[0, y_upper],
+            gridcolor="rgba(128, 128, 128, 0.18)",
+        ),
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        margin=dict(l=20, r=20, t=55, b=20),
+        height=380,
     )
     st.plotly_chart(fig, use_container_width=True, theme="streamlit")

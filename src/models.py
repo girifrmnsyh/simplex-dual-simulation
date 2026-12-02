@@ -12,7 +12,6 @@ import numpy as np
 class Device:
     """Represents a single electrical device."""
     name: str
-    category: str
     power_watt: float          # Watt
     min_hours: float           # Jam minimum per hari
     max_hours: float           # Jam maksimum per hari

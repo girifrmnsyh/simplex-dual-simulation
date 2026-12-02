@@ -10,9 +10,10 @@ from src.models import Device
 from src.validation import validate_all
 from src.formulation import build_primal_model
 from src.solver import run_dual_simplex
+from src.formatters import format_number, format_rupiah
 from components.input_form import render_sidebar
 from components.tableau_view import render_tableau_section
-from components.charts import render_rhs_chart, render_cost_chart_full
+from components.charts import render_rhs_chart, render_cost_chart_full, render_duration_chart
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Konfigurasi halaman
@@ -197,7 +198,6 @@ devices: list[Device] = []
 for _, row in device_df_clean.iterrows():
     devices.append(Device(
         name=str(row["Nama Perangkat"]).strip(),
-        category=str(row["Kategori"]).strip(),
         power_watt=float(row["Daya (Watt)"]),
         min_hours=float(row["Min Jam/Hari"]),
         max_hours=float(row["Maks Jam/Hari"]),
@@ -243,7 +243,7 @@ with tab_ringkasan:
     st.markdown(
         f'<div class="info-box">Status Solver: {badge_html} &nbsp;&nbsp; '
         f'Jumlah Iterasi: <strong>{result.num_iterations}</strong> &nbsp;&nbsp; '
-        f'Minimal Daya Harian: <strong>{min_energy_kwh:.2f} kWh</strong></div>',
+        f'Minimal Daya Harian: <strong>{format_number(min_energy_kwh)} kWh</strong></div>',
         unsafe_allow_html=True,
     )
 
@@ -257,11 +257,11 @@ with tab_ringkasan:
 
         c1, c2, c3, c4 = st.columns(4)
         with c1:
-            st.metric("Biaya Minimum / Hari", f"Rp {daily_cost:,.2f}")
+            st.metric("Biaya Minimum / Hari", format_rupiah(daily_cost))
         with c2:
-            st.metric("Estimasi Biaya 30 Hari", f"Rp {monthly_est:,.2f}")
+            st.metric("Estimasi Biaya 30 Hari", format_rupiah(monthly_est))
         with c3:
-            st.metric("Total Energi Harian", f"{total_kwh:.2f} kWh")
+            st.metric("Total Energi Harian", f"{format_number(total_kwh)} kWh")
         with c4:
             st.metric("Iterasi Dual Simplex", result.num_iterations)
 
@@ -276,16 +276,22 @@ with tab_ringkasan:
             biaya_i = xi * ci
             rows_opt.append({
                 "Perangkat":                 dev.name,
-                "Kategori":                  dev.category,
                 "Daya (Watt)":               dev.power_watt,
-                "Durasi Optimal (Jam/Hari)": round(xi, 4),
-                "Energi (kWh/Hari)":         round(energi_i, 4),
-                "Biaya/Jam (Rp)":            round(ci, 4),
-                "Biaya Harian (Rp)":         round(biaya_i, 4),
+                "Durasi Optimal (Jam/Hari)": xi,
+                "Energi (kWh/Hari)":         energi_i,
+                "Biaya/Jam (Rp)":            ci,
+                "Biaya Harian (Rp)":         biaya_i,
             })
 
         df_opt = pd.DataFrame(rows_opt)
-        st.dataframe(df_opt, use_container_width=True, hide_index=True)
+        styled_opt = df_opt.style.format({
+            "Daya (Watt)":               format_number,
+            "Durasi Optimal (Jam/Hari)": format_number,
+            "Energi (kWh/Hari)":         format_number,
+            "Biaya/Jam (Rp)":            format_rupiah,
+            "Biaya Harian (Rp)":         format_rupiah,
+        })
+        st.dataframe(styled_opt, use_container_width=True, hide_index=True)
 
         st.markdown("---")
         st.markdown('<div class="section-header">Distribusi Biaya</div>', unsafe_allow_html=True)
@@ -295,12 +301,19 @@ with tab_ringkasan:
             cost_coefficients,
         )
 
+        st.markdown("---")
+        st.markdown('<div class="section-header">Distribusi Waktu</div>', unsafe_allow_html=True)
+        render_duration_chart(
+            [d.name for d in devices],
+            result.x_values,
+        )
+
     elif result.status == "Infeasible":
         max_possible_kwh = sum((d.power_watt / 1000.0) * d.max_hours for d in devices)
         st.error(
             f"Model tidak memiliki solusi yang layak (Infeasible). "
-            f"Kapasitas energi maksimum seluruh perangkat saat ini hanya **{max_possible_kwh:.2f} kWh/hari**, "
-            f"sedangkan minimal daya listrik harian yang diminta adalah **{min_energy_kwh:.2f} kWh/hari**."
+            f"Kapasitas energi maksimum seluruh perangkat saat ini hanya **{format_number(max_possible_kwh)} kWh/hari**, "
+            f"sedangkan minimal daya listrik harian yang diminta adalah **{format_number(min_energy_kwh)} kWh/hari**."
         )
     else:
         st.warning(f"Solver mengembalikan status: **{result.status}**. Periksa input Anda.")

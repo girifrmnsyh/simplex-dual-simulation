@@ -13,19 +13,20 @@ from src.formulation import build_primal_model, build_initial_tableau
 from src.solver import run_dual_simplex
 from src.dual import verify_strong_duality
 from src.validation import validate_devices, validate_min_energy
+from src.formatters import format_number, format_rupiah
 
 
 def make_default_devices():
     return [
-        Device("Kipas Angin",   "Pendingin",     50,  3, 20),
-        Device("Laptop",        "Produktivitas", 60,  2, 8),
-        Device("Handphone",     "Lainnya",       38,  1, 5),
-        Device("Rice Cooker",   "Dapur",         120, 0, 3),
-        Device("Panci Listrik", "Dapur",         150, 0, 1),
+        Device("Kipas Angin",   50,  3, 20),
+        Device("Laptop",        60,  2, 8),
+        Device("Handphone",     38,  1, 5),
+        Device("Rice Cooker",   120, 0, 3),
+        Device("Panci Listrik", 150, 0, 1),
     ]
 
 
-TARIFF = 1444.70
+TARIFF = 1445.0
 
 
 # ── Test 1: Model dengan solusi optimal (default 1.0 kWh) ────────────────────
@@ -79,7 +80,6 @@ def test_min_energy_exceeds_max_capacity():
 def test_min_greater_than_max_validation():
     df = pd.DataFrame([{
         "Nama Perangkat": "Kipas Angin",
-        "Kategori": "Pendingin",
         "Daya (Watt)": 50,
         "Min Jam/Hari": 15,
         "Maks Jam/Hari": 10,
@@ -109,7 +109,7 @@ def test_negative_rhs_initial():
 
 # ── Test 8: Model infeasible (konflik kendala secara eksplisit) ───────────────
 def test_infeasible_explicit():
-    devices = [Device("Kipas Angin", "Pendingin", 50, 20, 18)]  # min > max!
+    devices = [Device("Kipas Angin", 50, 20, 18)]  # min > max!
     model = build_primal_model(devices, TARIFF, 0.0)
     result = run_dual_simplex(model)
     assert result.status == "Infeasible"
@@ -118,8 +118,8 @@ def test_infeasible_explicit():
 # ── Test 9: Kasus degenerasi / rasio pivot sama ──────────────────────────────
 def test_degenerate_case():
     devices = [
-        Device("Perangkat A", "Lainnya", 50, 5, 10),
-        Device("Perangkat B", "Lainnya", 50, 5, 10),
+        Device("Perangkat A", 50, 5, 10),
+        Device("Perangkat B", 50, 5, 10),
     ]
     model = build_primal_model(devices, TARIFF, 0.8)
     result = run_dual_simplex(model)
@@ -140,6 +140,16 @@ def test_strong_duality():
         assert sd["gap"] < 1e-6
 
 
+# ── Test 11: Verifikasi format angka konsisten ───────────────────────────────
+def test_formatters():
+    assert format_rupiah(1444.7) == "Rp 1,445"
+    assert format_rupiah(43350.0) == "Rp 43,350"
+    assert format_number(18.0) == "18"
+    assert format_number(-0.0000001) == "0"
+    assert format_number(1.5000) == "1.5"
+    assert format_number(3.111111) == "3.1111"
+
+
 if __name__ == "__main__":
     tests = [
         test_optimal_solution,
@@ -152,6 +162,7 @@ if __name__ == "__main__":
         test_infeasible_explicit,
         test_degenerate_case,
         test_strong_duality,
+        test_formatters,
     ]
     for t in tests:
         try:

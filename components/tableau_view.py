@@ -9,6 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from src.models import IterationSnapshot, SolverResult, PrimalDualModel
+from src.formatters import format_number
 
 
 # ---- Warna pivot ----
@@ -42,7 +43,7 @@ def _style_tableau(df: pd.DataFrame, pivot_row: int | None, pivot_col: int | Non
         styles.iloc[-1, :] = f"background-color: {COLOR_OBJ_ROW}; color: #121212; font-style: italic;"
         return styles
 
-    return df.style.apply(highlighter, axis=None).format("{:.4f}")
+    return df.style.apply(highlighter, axis=None).format(format_number)
 
 
 def render_tableau_section(model: PrimalDualModel, result: SolverResult, iter_idx: int):
