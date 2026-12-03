@@ -16,6 +16,7 @@ from components.input_form import render_sidebar
 from components.tableau_view import render_tableau_section
 from components.charts import (
     render_rhs_chart,
+    render_dual_objective_chart,
     render_cost_chart_full,
     render_duration_chart,
     render_dual_contribution_chart,
@@ -219,8 +220,12 @@ def _render_proses_iterations(
     render_tableau_section(model, result, iter_idx, mode=mode)
 
     st.markdown("---")
-    st.markdown('<div class="section-header">Iterasi Grafik RHS</div>', unsafe_allow_html=True)
-    render_rhs_chart(model, result, iter_idx, mode=mode)
+    if mode == "Dual":
+        st.markdown('<div class="section-header">Iterasi Grafik Fungsi Objektif (W)</div>', unsafe_allow_html=True)
+        render_dual_objective_chart(result, iter_idx)
+    else:
+        st.markdown('<div class="section-header">Iterasi Grafik RHS</div>', unsafe_allow_html=True)
+        render_rhs_chart(model, result, iter_idx, mode=mode)
 
 
 def _render_primal_section(

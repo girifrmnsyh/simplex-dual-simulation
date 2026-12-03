@@ -70,6 +70,7 @@ def render_tableau_section(
         index=basis_names,
         columns=col_names,
     )
+    df_tableau.index.name = "Basis"
 
     styled = _style_tableau(df_tableau, snap.pivot_row, snap.pivot_col)
-    st.dataframe(styled, use_container_width=True, height=440)
+    st.dataframe(styled, use_container_width=True)

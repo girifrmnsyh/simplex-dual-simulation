@@ -95,6 +95,71 @@ def render_rhs_chart(
     st.plotly_chart(fig, use_container_width=True, theme="streamlit")
 
 
+def render_dual_objective_chart(result: SolverResult, iter_idx: int):
+    """Grafik perkembangan nilai fungsi objektif Dual (W) per iterasi, menyorot iterasi aktif."""
+    if not result.iterations:
+        st.info("Tidak ada data iterasi untuk ditampilkan.")
+        return
+
+    iter_labels = [f"Iterasi {snap.iteration}" for snap in result.iterations]
+    w_values = [float(snap.tableau[-1, -1]) for snap in result.iterations]
+    text_labels = [format_rupiah(w) for w in w_values]
+
+    bar_colors = [
+        COLOR_ACCENT if i == iter_idx
+        else ("rgba(255, 90, 32, 0.35)" if i < iter_idx else "rgba(128, 128, 128, 0.25)")
+        for i in range(len(result.iterations))
+    ]
+
+    max_w = max(w_values) if w_values else 1.0
+    y_upper = max(max_w * 1.18, 1.0)
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        x=iter_labels,
+        y=w_values,
+        marker_color=bar_colors,
+        text=text_labels,
+        textposition="outside",
+        cliponaxis=False,
+        hovertemplate="%{x}<br>Nilai W: %{text}<extra></extra>",
+        name="Nilai W",
+    ))
+    fig.add_trace(go.Scatter(
+        x=iter_labels,
+        y=w_values,
+        mode="lines+markers",
+        line=dict(color="rgba(128, 128, 128, 0.55)", width=2, dash="dot"),
+        marker=dict(
+            size=[10 if i == iter_idx else 6 for i in range(len(w_values))],
+            color=[COLOR_ACCENT if i == iter_idx else "rgba(128, 128, 128, 0.65)" for i in range(len(w_values))],
+        ),
+        hoverinfo="skip",
+        showlegend=False,
+    ))
+
+    active_w = format_rupiah(w_values[iter_idx])
+    active_iter = result.iterations[iter_idx].iteration
+    fig.update_layout(
+        title=dict(
+            text=f"Fungsi Objektif Dual (W) — Iterasi {active_iter}: {active_w}",
+            font=dict(size=14),
+        ),
+        xaxis=dict(title="Iterasi", automargin=True),
+        yaxis=dict(
+            title="Nilai Fungsi Objektif W (Rp)",
+            range=[0, y_upper],
+            gridcolor="rgba(128, 128, 128, 0.18)",
+        ),
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        showlegend=False,
+        margin=dict(l=20, r=20, t=55, b=20),
+        height=380,
+    )
+    st.plotly_chart(fig, use_container_width=True, theme="streamlit")
+
+
 def _render_pie_chart(names: List[str], values: np.ndarray, title: str):
     """Grafik donut bersama untuk distribusi biaya Primal atau kontribusi nilai Dual."""
     total = float(values.sum())
