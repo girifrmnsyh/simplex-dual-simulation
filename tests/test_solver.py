@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from src.models import Device
 from src.formulation import build_primal_model, build_initial_tableau
-from src.solver import run_dual_simplex
+from src.solver import run_dual_simplex, run_dual_lp_simplex
 from src.dual import verify_strong_duality
 from src.validation import validate_devices, validate_min_energy
 from src.formatters import format_number, format_rupiah
@@ -146,6 +146,20 @@ def test_formatters():
     assert format_number(3.111111) == "3.1111"
 
 
+# ── Test 11: Solver LP Dual (Simplex Maksimasi) konsisten dengan Primal ───────
+def test_dual_lp_simplex_consistency():
+    devices = make_default_devices()
+    for target_kwh in [0.0, 0.5, 1.47, 3.0]:
+        model = build_primal_model(devices, TARIFF, target_kwh)
+        primal_res = run_dual_simplex(model)
+        dual_res = run_dual_lp_simplex(model)
+        assert primal_res.status == "Optimal"
+        assert dual_res.status == "Optimal"
+        assert abs(primal_res.objective_value - dual_res.objective_value) < 1e-6
+        # Nilai optimal variabel dual harus cocok dengan shadow price primal
+        assert np.allclose(dual_res.x_values, primal_res.shadow_prices, atol=1e-6)
+
+
 if __name__ == "__main__":
     tests = [
         test_optimal_solution,
@@ -158,6 +172,7 @@ if __name__ == "__main__":
         test_degenerate_case,
         test_strong_duality,
         test_formatters,
+        test_dual_lp_simplex_consistency,
     ]
     for t in tests:
         try:

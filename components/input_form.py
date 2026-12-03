@@ -68,7 +68,7 @@ def render_sidebar() -> tuple[pd.DataFrame, float, float]:
         # Simpan perubahan ke session_state
         st.session_state["device_df"] = edited_df
 
-        if st.button("Reset ke Data Awal", use_container_width=True):
+        if st.button("Reset ke Data Awal", type="primary", use_container_width=True):
             st.session_state["device_df"] = DEFAULT_DEVICES.copy()
             st.rerun()
 

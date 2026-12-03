@@ -1,10 +1,9 @@
 """
 tableau_view.py
-Komponen untuk menampilkan tableau iterasi Dual Simplex secara interaktif.
+Komponen untuk menampilkan tableau iterasi Primal dan Dual secara interaktif.
 """
 from __future__ import annotations
 from typing import List
-import numpy as np
 import pandas as pd
 import streamlit as st
 
@@ -19,9 +18,14 @@ COLOR_PIVOT_COL  = "#e6e2da"
 COLOR_OBJ_ROW    = "#f0ece4"
 
 
-def _build_col_names(model: PrimalDualModel) -> List[str]:
+def _build_col_names(model: PrimalDualModel, mode: str) -> tuple[List[str], int, str]:
+    if mode == "Dual":
+        m = model.n_vars
+        cols = model.dual_var_names + [f"u{i+1}" for i in range(m)] + ["RHS"]
+        return cols, m, "Objective (W)"
     m = model.n_constraints
-    return model.var_names + [f"s{i+1}" for i in range(m)] + ["RHS"]
+    cols = model.var_names + [f"s{i+1}" for i in range(m)] + ["RHS"]
+    return cols, m, "Objective (Z)"
 
 
 def _style_tableau(df: pd.DataFrame, pivot_row: int | None, pivot_col: int | None) -> pd.io.formats.style.Styler:
@@ -46,22 +50,23 @@ def _style_tableau(df: pd.DataFrame, pivot_row: int | None, pivot_col: int | Non
     return df.style.apply(highlighter, axis=None).format(format_number)
 
 
-def render_tableau_section(model: PrimalDualModel, result: SolverResult, iter_idx: int):
-    """Render tabel tableau pada iterasi ke-iter_idx."""
+def render_tableau_section(
+    model: PrimalDualModel,
+    result: SolverResult,
+    iter_idx: int,
+    mode: str = "Primal",
+):
+    """Render tabel tableau pada iterasi ke-iter_idx untuk mode Primal atau Dual."""
     if not result.iterations:
         st.info("Tidak ada iterasi untuk ditampilkan.")
         return
 
-    col_names = _build_col_names(model)
-    m = model.n_constraints
+    col_names, _, obj_label = _build_col_names(model, mode)
     snap: IterationSnapshot = result.iterations[iter_idx]
+    basis_names = [col_names[b] for b in snap.basis] + [obj_label]
 
-    T = snap.tableau
-    basis_names = [col_names[b] for b in snap.basis] + ["Objective (Z)"]
-
-    tableau_data = np.vstack([T[:m, :], T[m, :]])
     df_tableau = pd.DataFrame(
-        tableau_data,
+        snap.tableau,
         index=basis_names,
         columns=col_names,
     )

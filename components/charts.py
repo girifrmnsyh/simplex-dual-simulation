@@ -1,6 +1,6 @@
 """
 charts.py
-Komponen visualisasi: grafik batang RHS, grafik biaya optimal, dan distribusi waktu pemakaian.
+Komponen visualisasi: grafik batang RHS, grafik biaya/kontribusi dual, dan distribusi waktu/variabel dual.
 """
 from __future__ import annotations
 from typing import List
@@ -15,18 +15,17 @@ from src.formatters import format_number, format_rupiah
 COLOR_ACCENT     = "#ff5a20"
 COLOR_FEASIBLE   = "#3d9970"
 COLOR_INFEASIBLE = "#ff5a20"
+PIE_COLORS       = [COLOR_ACCENT, "#3d3935", "#8f887f", "#b8b1a7", "#6b6560", "#d4cfc8"]
 
 
-def _make_rhs_chart(snap: IterationSnapshot, model: PrimalDualModel) -> go.Figure:
+def _make_rhs_chart(
+    rhs: np.ndarray,
+    basis_labels: List[str],
+    constraint_labels: List[str],
+    iteration: int,
+) -> go.Figure:
     """Grafik batang horizontal RHS — mengikuti iterasi aktif."""
-    m = model.n_constraints
-    rhs = snap.rhs[:m]
-    basis_labels = [
-        (model.var_names + [f"s{i+1}" for i in range(m)])[snap.basis[i]]
-        for i in range(m)
-    ]
-    constraint_labels = model.constraint_names
-
+    m = len(constraint_labels)
     colors = [COLOR_INFEASIBLE if v < -1e-9 else COLOR_FEASIBLE for v in rhs]
     text_labels = [format_number(v) for v in rhs]
 
@@ -46,7 +45,7 @@ def _make_rhs_chart(snap: IterationSnapshot, model: PrimalDualModel) -> go.Figur
     max_abs = max(abs(rhs).max(), 1.0)
     fig.update_layout(
         title=dict(
-            text=f"RHS Kendala — Iterasi {snap.iteration}",
+            text=f"RHS Kendala — Iterasi {iteration}",
             font=dict(size=14),
         ),
         xaxis=dict(
@@ -69,14 +68,117 @@ def _make_rhs_chart(snap: IterationSnapshot, model: PrimalDualModel) -> go.Figur
     return fig
 
 
-def render_rhs_chart(model: PrimalDualModel, result: SolverResult, iter_idx: int):
-    """Tampilkan grafik RHS pada iterasi ke-iter_idx."""
+def render_rhs_chart(
+    model: PrimalDualModel,
+    result: SolverResult,
+    iter_idx: int,
+    mode: str = "Primal",
+):
+    """Tampilkan grafik RHS pada iterasi ke-iter_idx untuk mode Primal atau Dual."""
     if not result.iterations:
         st.info("Tidak ada data iterasi untuk ditampilkan.")
         return
 
-    snap = result.iterations[iter_idx]
-    fig = _make_rhs_chart(snap, model)
+    snap: IterationSnapshot = result.iterations[iter_idx]
+    if mode == "Dual":
+        m = model.n_vars
+        all_vars = model.dual_var_names + [f"u{i+1}" for i in range(m)]
+        constraint_labels = model.dual_constraint_names
+    else:
+        m = model.n_constraints
+        all_vars = model.var_names + [f"s{i+1}" for i in range(m)]
+        constraint_labels = model.constraint_names
+
+    rhs = snap.rhs[:m]
+    basis_labels = [all_vars[snap.basis[i]] for i in range(m)]
+    fig = _make_rhs_chart(rhs, basis_labels, constraint_labels, snap.iteration)
+    st.plotly_chart(fig, use_container_width=True, theme="streamlit")
+
+
+def _render_pie_chart(names: List[str], values: np.ndarray, title: str):
+    """Grafik donut bersama untuk distribusi biaya Primal atau kontribusi nilai Dual."""
+    total = float(values.sum())
+    labels = []
+    vals = []
+    for name, val in zip(names, values):
+        if val > 1e-9:
+            labels.append(name)
+            vals.append(float(val))
+
+    if not labels:
+        st.info("Tidak ada nilai positif untuk ditampilkan.")
+        return
+
+    colors = [PIE_COLORS[i % len(PIE_COLORS)] for i in range(len(labels))]
+    fig = go.Figure(go.Pie(
+        labels=labels,
+        values=vals,
+        hole=0.5,
+        marker=dict(colors=colors, line=dict(color="rgba(255,255,255,0.35)", width=1.5)),
+        textinfo="label+percent",
+        textfont=dict(size=12),
+        hovertemplate="%{label}<br>Rp %{value:,.0f} (%{percent})<extra></extra>",
+    ))
+
+    fig.update_layout(
+        title=dict(
+            text=f"{title}<br><sub>Total: {format_rupiah(total)}</sub>",
+            font=dict(size=14),
+        ),
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        showlegend=True,
+        legend=dict(orientation="v", x=1.02, y=0.5),
+        margin=dict(l=20, r=20, t=70, b=20),
+        height=360,
+    )
+    st.plotly_chart(fig, use_container_width=True, theme="streamlit")
+
+
+def _render_sorted_bar_chart(
+    names: List[str],
+    values: np.ndarray,
+    title: str,
+    x_label: str,
+    y_label: str,
+    unit_suffix: str = "",
+):
+    """Barplot vertikal terurut dari nilai tertinggi ke terendah."""
+    paired = sorted(
+        [(name, max(0.0, float(values[i]))) for i, name in enumerate(names)],
+        key=lambda item: item[1],
+        reverse=True,
+    )
+    sorted_names = [item[0] for item in paired]
+    sorted_vals = [item[1] for item in paired]
+    text_labels = [f"{format_number(v)}{unit_suffix}" for v in sorted_vals]
+
+    max_val = max(sorted_vals) if sorted_vals else 1.0
+    y_upper = max(max_val * 1.18, 1.0)
+
+    fig = go.Figure(go.Bar(
+        x=sorted_names,
+        y=sorted_vals,
+        marker_color=COLOR_ACCENT,
+        text=text_labels,
+        textposition="outside",
+        cliponaxis=False,
+        hovertemplate=f"%{{x}}<br>{y_label}: %{{text}}<extra></extra>",
+    ))
+
+    fig.update_layout(
+        title=dict(text=title, font=dict(size=14)),
+        xaxis=dict(title=x_label, automargin=True),
+        yaxis=dict(
+            title=y_label,
+            range=[0, y_upper],
+            gridcolor="rgba(128, 128, 128, 0.18)",
+        ),
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        margin=dict(l=20, r=20, t=55, b=20),
+        height=380,
+    )
     st.plotly_chart(fig, use_container_width=True, theme="streamlit")
 
 
@@ -92,93 +194,40 @@ def render_cost_chart_full(
     x_values: np.ndarray,
     cost_coefficients: np.ndarray,
 ):
-    """Grafik donut biaya optimal per perangkat."""
+    """Grafik donut biaya optimal per perangkat (Mode Primal)."""
     individual_costs = x_values[:len(device_names)] * cost_coefficients[:len(device_names)]
-    total = individual_costs.sum()
+    _render_pie_chart(device_names, individual_costs, "Distribusi Biaya Listrik Harian")
 
-    labels = []
-    vals = []
-    for name, cost in zip(device_names, individual_costs):
-        if cost > 1e-9:
-            labels.append(name)
-            vals.append(cost)
 
-    if not labels:
-        st.info("Tidak ada biaya positif untuk ditampilkan.")
-        return
-
-    colors = [COLOR_ACCENT, "#3d3935", "#8f887f", "#b8b1a7", "#6b6560", "#d4cfc8"]
-
-    fig = go.Figure(go.Pie(
-        labels=labels,
-        values=vals,
-        hole=0.5,
-        marker=dict(colors=colors[:len(labels)], line=dict(color="rgba(255,255,255,0.35)", width=1.5)),
-        textinfo="label+percent",
-        textfont=dict(size=12),
-        hovertemplate="%{label}<br>Rp %{value:,.0f} (%{percent})<extra></extra>",
-    ))
-
-    fig.update_layout(
-        title=dict(
-            text=f"Distribusi Biaya Listrik Harian<br><sub>Total: {format_rupiah(total)}</sub>",
-            font=dict(size=14),
-        ),
-        plot_bgcolor="rgba(0,0,0,0)",
-        paper_bgcolor="rgba(0,0,0,0)",
-        showlegend=True,
-        legend=dict(orientation="v", x=1.02, y=0.5),
-        margin=dict(l=20, r=20, t=70, b=20),
-        height=360,
+def render_duration_chart(device_names: List[str], x_values: np.ndarray):
+    """Barplot distribusi waktu pemakaian optimal (Mode Primal), urut tertinggi."""
+    _render_sorted_bar_chart(
+        device_names,
+        x_values[:len(device_names)],
+        title="Distribusi Waktu Pemakaian Optimal (Jam/Hari)",
+        x_label="Perangkat",
+        y_label="Durasi (Jam/Hari)",
+        unit_suffix=" jam",
     )
-    st.plotly_chart(fig, use_container_width=True, theme="streamlit")
 
 
-def render_duration_chart(
-    device_names: List[str],
-    x_values: np.ndarray,
+def render_dual_contribution_chart(
+    dual_labels: List[str],
+    y_values: np.ndarray,
+    dual_c: np.ndarray,
 ):
-    """Grafik batang (barplot) distribusi waktu pemakaian optimal (jam/hari), diurutkan dari tertinggi."""
-    paired = [
-        (name, max(0.0, float(x_values[i])))
-        for i, name in enumerate(device_names)
-    ]
-    paired.sort(key=lambda item: item[1], reverse=True)
+    """Grafik donut kontribusi tiap variabel dual terhadap nilai optimal W* (Mode Dual)."""
+    contributions = y_values[:len(dual_labels)] * dual_c[:len(dual_labels)]
+    _render_pie_chart(dual_labels, contributions, "Kontribusi Variabel Dual terhadap W*")
 
-    sorted_names = [item[0] for item in paired]
-    sorted_hours = [item[1] for item in paired]
-    text_labels = [f"{format_number(h)} jam" for h in sorted_hours]
 
-    max_hours = max(sorted_hours) if sorted_hours else 1.0
-    y_upper = max(max_hours * 1.18, 1.0)
-
-    fig = go.Figure(go.Bar(
-        x=sorted_names,
-        y=sorted_hours,
-        marker_color=COLOR_ACCENT,
-        text=text_labels,
-        textposition="outside",
-        cliponaxis=False,
-        hovertemplate="%{x}<br>Durasi: %{text}<extra></extra>",
-    ))
-
-    fig.update_layout(
-        title=dict(
-            text="Distribusi Waktu Pemakaian Optimal (Jam/Hari)",
-            font=dict(size=14),
-        ),
-        xaxis=dict(
-            title="Perangkat",
-            automargin=True,
-        ),
-        yaxis=dict(
-            title="Durasi (Jam/Hari)",
-            range=[0, y_upper],
-            gridcolor="rgba(128, 128, 128, 0.18)",
-        ),
-        plot_bgcolor="rgba(0,0,0,0)",
-        paper_bgcolor="rgba(0,0,0,0)",
-        margin=dict(l=20, r=20, t=55, b=20),
-        height=380,
+def render_dual_values_chart(dual_labels: List[str], y_values: np.ndarray):
+    """Barplot nilai optimal variabel dual (shadow price) terurut dari tertinggi."""
+    _render_sorted_bar_chart(
+        dual_labels,
+        y_values[:len(dual_labels)],
+        title="Distribusi Nilai Variabel Dual Optimal (Shadow Price)",
+        x_label="Variabel Dual",
+        y_label="Nilai Optimal (y*)",
+        unit_suffix="",
     )
-    st.plotly_chart(fig, use_container_width=True, theme="streamlit")

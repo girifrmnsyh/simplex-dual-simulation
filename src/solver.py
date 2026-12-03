@@ -257,3 +257,162 @@ def run_dual_simplex(model: PrimalDualModel) -> SolverResult:
         shadow_prices=shadow_prices,
         dual_objective=dual_obj,
     )
+
+
+def run_dual_lp_simplex(model: PrimalDualModel) -> SolverResult:
+    """
+    Selesaikan model Dual LP (maksimasi: max -b^T y s.t. -A^T y <= c, y >= 0)
+    menggunakan metode Simplex standar dan kembalikan riwayat iterasinya.
+    Baris objective menggunakan konvensi Z_j - C_j (optimal jika semua Z_j - C_j >= 0).
+    """
+    m_vars = model.n_constraints
+    n_cons = model.n_vars
+    col_names = model.dual_var_names + [f"u{i+1}" for i in range(n_cons)]
+    constraint_names = model.dual_constraint_names
+
+    if np.any(model.dual_b < -FEASIBILITY_TOL):
+        return SolverResult(
+            status="Invalid input",
+            objective_value=None,
+            x_values=None,
+            iterations=[],
+            num_iterations=0,
+            variable_names=model.dual_var_names,
+            constraint_names=constraint_names,
+        )
+
+    T = np.zeros((n_cons + 1, m_vars + n_cons + 1), dtype=float)
+    T[:n_cons, :m_vars] = model.dual_A
+    T[:n_cons, m_vars:m_vars + n_cons] = np.eye(n_cons)
+    T[:n_cons, -1] = model.dual_b
+    T[n_cons, :m_vars] = -model.dual_c
+
+    basis = list(range(m_vars, m_vars + n_cons))
+    iterations: List[IterationSnapshot] = []
+    iter_count = 0
+
+    while iter_count < MAX_ITERATIONS:
+        rc = _compute_reduced_costs(T, n_cons)
+        rhs = T[:n_cons, -1].copy()
+
+        min_rc = float(np.min(rc))
+        if min_rc >= -FEASIBILITY_TOL:
+            iterations.append(IterationSnapshot(
+                iteration=iter_count,
+                tableau=T.copy(),
+                basis=basis[:],
+                rhs=rhs,
+                reduced_costs=rc,
+                ratios=None,
+                pivot_row=None,
+                pivot_col=None,
+                leaving_var=None,
+                entering_var=None,
+                explanation="Semua nilai Zj - Cj >= 0. Solusi optimal Dual tercapai.",
+            ))
+            break
+
+        enter_candidates = np.where(rc < -FEASIBILITY_TOL)[0]
+        entering_col = int(enter_candidates[np.argmin(rc[enter_candidates])])
+
+        col_entries = T[:n_cons, entering_col]
+        ratios = np.full(n_cons, np.inf)
+        for i in range(n_cons):
+            if col_entries[i] > RATIO_TOL and rhs[i] >= -FEASIBILITY_TOL:
+                ratios[i] = max(0.0, float(rhs[i])) / float(col_entries[i])
+
+        if np.all(np.isinf(ratios)):
+            entering_name = col_names[entering_col]
+            iterations.append(IterationSnapshot(
+                iteration=iter_count,
+                tableau=T.copy(),
+                basis=basis[:],
+                rhs=rhs,
+                reduced_costs=rc,
+                ratios=ratios,
+                pivot_row=None,
+                pivot_col=entering_col,
+                leaving_var=None,
+                entering_var=entering_name,
+                explanation=f"Kolom entering {entering_name} tidak memiliki rasio positif — model UNBOUNDED.",
+            ))
+            return SolverResult(
+                status="Unbounded",
+                objective_value=None,
+                x_values=None,
+                iterations=iterations,
+                num_iterations=iter_count,
+                variable_names=model.dual_var_names,
+                constraint_names=constraint_names,
+            )
+
+        min_ratio = float(np.min(ratios))
+        tie_rows = np.where(ratios <= min_ratio + RATIO_TOL)[0]
+        leaving_row = int(tie_rows[0])
+
+        leaving_name = col_names[basis[leaving_row]]
+        entering_name = col_names[entering_col]
+
+        iterations.append(IterationSnapshot(
+            iteration=iter_count,
+            tableau=T.copy(),
+            basis=basis[:],
+            rhs=rhs,
+            reduced_costs=rc,
+            ratios=ratios,
+            pivot_row=leaving_row,
+            pivot_col=entering_col,
+            leaving_var=leaving_name,
+            entering_var=entering_name,
+            explanation=(
+                f"Iterasi {iter_count + 1}: Entering = {entering_name}, "
+                f"Leaving = {leaving_name}, Rasio = {ratios[entering_col]:.6f}."
+            ),
+        ))
+
+        try:
+            T = _pivot(T, leaving_row, entering_col)
+        except ValueError:
+            return SolverResult(
+                status="Numerical issue",
+                objective_value=None,
+                x_values=None,
+                iterations=iterations,
+                num_iterations=iter_count,
+                variable_names=model.dual_var_names,
+                constraint_names=constraint_names,
+            )
+
+        basis[leaving_row] = entering_col
+        iter_count += 1
+    else:
+        return SolverResult(
+            status="Iteration limit",
+            objective_value=None,
+            x_values=None,
+            iterations=iterations,
+            num_iterations=iter_count,
+            variable_names=model.dual_var_names,
+            constraint_names=constraint_names,
+        )
+
+    y_values = np.zeros(m_vars)
+    for i, b in enumerate(basis):
+        if b < m_vars:
+            y_values[b] = T[i, -1]
+
+    obj_val = float(model.dual_c @ y_values)
+    primal_shadow = np.array([T[n_cons, m_vars + j] for j in range(n_cons)], dtype=float)
+    primal_obj = float(model.dual_b @ primal_shadow)
+
+    return SolverResult(
+        status="Optimal",
+        objective_value=obj_val,
+        x_values=y_values,
+        iterations=iterations,
+        num_iterations=iter_count,
+        variable_names=model.dual_var_names,
+        constraint_names=constraint_names,
+        shadow_prices=primal_shadow,
+        dual_objective=primal_obj,
+    )

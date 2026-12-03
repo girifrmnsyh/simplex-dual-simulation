@@ -7,8 +7,8 @@ Aplikasi web berbasis **Streamlit** untuk meminimalkan biaya konsumsi listrik ha
 - Parameter global: Tarif Listrik (default `Rp 1,352/kWh`) dan Minimal Daya Listrik Harian (default `1.47 kWh`)
 - Data awal 3 perangkat: Rice Cooker (`100W`, `>= 4 jam`), Charger Laptop (`65W`, `>= 5 jam`), dan Kipas Angin (`45W`, `>= 8 jam`)
 - Input perangkat elektronik yang fleksibel (tambah, ubah, hapus) tanpa batas maksimum 24 jam, dengan syarat non-negativitas `x_i >= 0`
-- Solver Dual Simplex kustom dengan perekaman riwayat setiap iterasi
-- Tampilan 2 tab ringkas: **Ringkasan** (metrik, jadwal optimal, distribusi biaya, distribusi waktu) dan **Proses** (model matematika LaTeX + satu slider untuk Iterasi Tabel dan Iterasi Grafik RHS)
+- Solver Dual Simplex kustom (Primal) dan Simplex Maksimasi (Dual) dengan perekaman riwayat setiap iterasi
+- Tombol pengalih langsung antara **Section Primal** dan **Section Dual**, masing-masing memiliki tab **Ringkasan** dan **Proses** (model matematika LaTeX + satu slider untuk Iterasi Tabel dan Iterasi Grafik RHS)
 - Desain adaptif tema browser & Streamlit (aman di mode terang maupun gelap)
 
 ## Cara Menjalankan Lokal
