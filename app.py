@@ -221,8 +221,8 @@ def _render_proses_iterations(
 
     st.markdown("---")
     if mode == "Dual":
-        st.markdown('<div class="section-header">Iterasi Grafik Fungsi Objektif (W)</div>', unsafe_allow_html=True)
-        render_dual_objective_chart(result, iter_idx)
+        st.markdown('<div class="section-header">Iterasi Grafik Baris Objektif (W)</div>', unsafe_allow_html=True)
+        render_dual_objective_chart(model, result, iter_idx)
     else:
         st.markdown('<div class="section-header">Iterasi Grafik RHS</div>', unsafe_allow_html=True)
         render_rhs_chart(model, result, iter_idx, mode=mode)

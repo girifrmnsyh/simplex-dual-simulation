@@ -18,21 +18,21 @@ COLOR_INFEASIBLE = "#ff5a20"
 PIE_COLORS       = [COLOR_ACCENT, "#3d3935", "#8f887f", "#b8b1a7", "#6b6560", "#d4cfc8"]
 
 
-def _make_rhs_chart(
-    rhs: np.ndarray,
-    basis_labels: List[str],
-    constraint_labels: List[str],
-    iteration: int,
+def _make_horizontal_iter_chart(
+    values: np.ndarray,
+    y_labels: List[str],
+    title: str,
+    x_title: str,
+    y_title: str,
 ) -> go.Figure:
-    """Grafik batang horizontal RHS — mengikuti iterasi aktif."""
-    m = len(constraint_labels)
-    colors = [COLOR_INFEASIBLE if v < -1e-9 else COLOR_FEASIBLE for v in rhs]
-    text_labels = [format_number(v) for v in rhs]
+    """Grafik batang horizontal mengikuti iterasi aktif (oranye < 0, hijau >= 0)."""
+    colors = [COLOR_INFEASIBLE if v < -1e-9 else COLOR_FEASIBLE for v in values]
+    text_labels = [format_number(v) for v in values]
 
     fig = go.Figure()
     fig.add_trace(go.Bar(
-        x=rhs,
-        y=[f"{cl}<br><sub>({bl})</sub>" for cl, bl in zip(constraint_labels, basis_labels)],
+        x=values,
+        y=y_labels,
         orientation="h",
         marker_color=colors,
         text=text_labels,
@@ -42,28 +42,26 @@ def _make_rhs_chart(
 
     fig.add_vline(x=0, line_width=2, line_dash="dash", line_color="rgba(128, 128, 128, 0.75)")
 
-    max_abs = max(abs(rhs).max(), 1.0)
+    max_abs = max(abs(values).max(), 1.0) if len(values) > 0 else 1.0
     fig.update_layout(
-        title=dict(
-            text=f"RHS Kendala — Iterasi {iteration}",
-            font=dict(size=14),
-        ),
+        title=dict(text=title, font=dict(size=14)),
         xaxis=dict(
-            title="Nilai RHS",
+            title=x_title,
             range=[-max_abs * 1.3, max_abs * 1.3],
             zeroline=True,
             zerolinecolor="rgba(128, 128, 128, 0.55)",
             gridcolor="rgba(128, 128, 128, 0.18)",
         ),
         yaxis=dict(
-            title="Kendala (Variabel Basis)",
+            title=y_title,
             automargin=True,
             tickfont=dict(size=11),
+            autorange="reversed",
         ),
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
         margin=dict(l=20, r=60, t=50, b=20),
-        height=max(320, m * 46),
+        height=max(320, len(y_labels) * 46),
     )
     return fig
 
@@ -74,88 +72,50 @@ def render_rhs_chart(
     iter_idx: int,
     mode: str = "Primal",
 ):
-    """Tampilkan grafik RHS pada iterasi ke-iter_idx untuk mode Primal atau Dual."""
+    """Tampilkan grafik RHS pada iterasi ke-iter_idx (Primal)."""
     if not result.iterations:
         st.info("Tidak ada data iterasi untuk ditampilkan.")
         return
 
     snap: IterationSnapshot = result.iterations[iter_idx]
-    if mode == "Dual":
-        m = model.n_vars
-        all_vars = model.dual_var_names + [f"u{i+1}" for i in range(m)]
-        constraint_labels = model.dual_constraint_names
-    else:
-        m = model.n_constraints
-        all_vars = model.var_names + [f"s{i+1}" for i in range(m)]
-        constraint_labels = model.constraint_names
+    m = model.n_constraints
+    all_vars = model.var_names + [f"s{i+1}" for i in range(m)]
+    constraint_labels = model.constraint_names
 
     rhs = snap.rhs[:m]
     basis_labels = [all_vars[snap.basis[i]] for i in range(m)]
-    fig = _make_rhs_chart(rhs, basis_labels, constraint_labels, snap.iteration)
+    y_labels = [f"{cl}<br><sub>({bl})</sub>" for cl, bl in zip(constraint_labels, basis_labels)]
+    fig = _make_horizontal_iter_chart(
+        rhs,
+        y_labels,
+        title=f"RHS Kendala — Iterasi {snap.iteration}",
+        x_title="Nilai RHS",
+        y_title="Kendala (Variabel Basis)",
+    )
     st.plotly_chart(fig, use_container_width=True, theme="streamlit")
 
 
-def render_dual_objective_chart(result: SolverResult, iter_idx: int):
-    """Grafik perkembangan nilai fungsi objektif Dual (W) per iterasi, menyorot iterasi aktif."""
+def render_dual_objective_chart(
+    model: PrimalDualModel,
+    result: SolverResult,
+    iter_idx: int,
+):
+    """Tampilkan grafik batang horizontal baris Objektif (W) pada iterasi ke-iter_idx (Dual)."""
     if not result.iterations:
         st.info("Tidak ada data iterasi untuk ditampilkan.")
         return
 
-    iter_labels = [f"Iterasi {snap.iteration}" for snap in result.iterations]
-    w_values = [float(snap.tableau[-1, -1]) for snap in result.iterations]
-    text_labels = [format_rupiah(w) for w in w_values]
+    snap: IterationSnapshot = result.iterations[iter_idx]
+    col_names = model.dual_var_names + [f"u{i+1}" for i in range(model.n_vars)]
+    obj_row = snap.reduced_costs
+    current_w = float(snap.tableau[-1, -1])
 
-    bar_colors = [
-        COLOR_ACCENT if i == iter_idx
-        else ("rgba(255, 90, 32, 0.35)" if i < iter_idx else "rgba(128, 128, 128, 0.25)")
-        for i in range(len(result.iterations))
-    ]
-
-    max_w = max(w_values) if w_values else 1.0
-    y_upper = max(max_w * 1.18, 1.0)
-
-    fig = go.Figure()
-    fig.add_trace(go.Bar(
-        x=iter_labels,
-        y=w_values,
-        marker_color=bar_colors,
-        text=text_labels,
-        textposition="outside",
-        cliponaxis=False,
-        hovertemplate="%{x}<br>Nilai W: %{text}<extra></extra>",
-        name="Nilai W",
-    ))
-    fig.add_trace(go.Scatter(
-        x=iter_labels,
-        y=w_values,
-        mode="lines+markers",
-        line=dict(color="rgba(128, 128, 128, 0.55)", width=2, dash="dot"),
-        marker=dict(
-            size=[10 if i == iter_idx else 6 for i in range(len(w_values))],
-            color=[COLOR_ACCENT if i == iter_idx else "rgba(128, 128, 128, 0.65)" for i in range(len(w_values))],
-        ),
-        hoverinfo="skip",
-        showlegend=False,
-    ))
-
-    active_w = format_rupiah(w_values[iter_idx])
-    active_iter = result.iterations[iter_idx].iteration
-    fig.update_layout(
-        title=dict(
-            text=f"Fungsi Objektif Dual (W) — Iterasi {active_iter}: {active_w}",
-            font=dict(size=14),
-        ),
-        xaxis=dict(title="Iterasi", automargin=True),
-        yaxis=dict(
-            title="Nilai Fungsi Objektif W (Rp)",
-            range=[0, y_upper],
-            gridcolor="rgba(128, 128, 128, 0.18)",
-        ),
-        plot_bgcolor="rgba(0,0,0,0)",
-        paper_bgcolor="rgba(0,0,0,0)",
-        showlegend=False,
-        margin=dict(l=20, r=20, t=55, b=20),
-        height=380,
+    fig = _make_horizontal_iter_chart(
+        obj_row,
+        col_names,
+        title=f"Baris Objektif (W) — Iterasi {snap.iteration} (W = {format_rupiah(current_w)})",
+        x_title="Nilai Baris Objektif (W)",
+        y_title="Variabel",
     )
     st.plotly_chart(fig, use_container_width=True, theme="streamlit")
 
