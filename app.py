@@ -3,6 +3,7 @@ app.py
 Aplikasi Streamlit: Optimasi Biaya Listrik Hunian Berbasis Dual Simplex.
 """
 from __future__ import annotations
+import html
 import pandas as pd
 import streamlit as st
 
@@ -200,7 +201,6 @@ for _, row in device_df_clean.iterrows():
         name=str(row["Nama Perangkat"]).strip(),
         power_watt=float(row["Daya (Watt)"]),
         min_hours=float(row["Min Jam/Hari"]),
-        max_hours=float(row["Maks Jam/Hari"]),
     ))
 
 
@@ -309,20 +309,52 @@ with tab_ringkasan:
         )
 
     elif result.status == "Infeasible":
-        max_possible_kwh = sum((d.power_watt / 1000.0) * d.max_hours for d in devices)
         st.error(
-            f"Model tidak memiliki solusi yang layak (Infeasible). "
-            f"Kapasitas energi maksimum seluruh perangkat saat ini hanya **{format_number(max_possible_kwh)} kWh/hari**, "
-            f"sedangkan minimal daya listrik harian yang diminta adalah **{format_number(min_energy_kwh)} kWh/hari**."
+            "Model tidak memiliki solusi yang layak (Infeasible). "
+            "Periksa kembali parameter input Anda."
         )
     else:
         st.warning(f"Solver mengembalikan status: **{result.status}**. Periksa input Anda.")
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# TAB 2 — Proses (Iterasi Tabel & Grafik RHS dengan 1 Slider Bersama)
+# TAB 2 — Proses (Model Matematika + Iterasi Tabel & Grafik RHS)
 # ═══════════════════════════════════════════════════════════════════════════
 with tab_proses:
+    st.markdown('<div class="section-header">Model Matematika</div>', unsafe_allow_html=True)
+
+    var_legend = " &nbsp;|&nbsp; ".join(
+        f"<strong>x<sub>{i+1}</sub></strong>: {html.escape(dev.name)}"
+        for i, dev in enumerate(devices)
+    )
+    st.markdown(
+        f'<div class="info-box">Variabel Keputusan (jam/hari): &nbsp; {var_legend}</div>',
+        unsafe_allow_html=True,
+    )
+
+    n_vars = len(devices)
+    obj_terms = " + ".join(
+        f"{format_number(model.c[i])} x_{{{i+1}}}" for i in range(n_vars)
+    )
+    st.markdown("**Fungsi Tujuan (Optimal):**")
+    st.latex(rf"\min Z = {obj_terms}")
+
+    energy_terms = " + ".join(
+        f"{format_number(dev.power_watt / 1000.0)} x_{{{i+1}}}"
+        for i, dev in enumerate(devices)
+    )
+    constraint_lines = [rf"{energy_terms} &\ge {format_number(min_energy_kwh)}"]
+    for i, dev in enumerate(devices):
+        if dev.min_hours > 0:
+            constraint_lines.append(rf"x_{{{i+1}}} &\ge {format_number(dev.min_hours)}")
+
+    nonneg_vars = ", ".join(f"x_{{{i+1}}}" for i in range(n_vars))
+    constraint_lines.append(rf"{nonneg_vars} &\ge 0")
+
+    st.markdown("**Fungsi Kendala:**")
+    st.latex(r"\begin{aligned} " + r" \\ ".join(constraint_lines) + r" \end{aligned}")
+    st.markdown("---")
+
     if not result.iterations:
         st.info("Tidak ada iterasi untuk ditampilkan.")
     else:

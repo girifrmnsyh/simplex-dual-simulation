@@ -4,11 +4,11 @@ Aplikasi web berbasis **Streamlit** untuk meminimalkan biaya konsumsi listrik ha
 
 ## Fitur Utama
 
-- Parameter global: Tarif Listrik (Rp/kWh) dan Minimal Daya Listrik (kWh) Harian (default `1.00 kWh`)
-- Data awal 5 perangkat: Kipas Angin (50W, 3-20 jam), Laptop (60W, 2-8 jam), Handphone (38W, 1-5 jam), Rice Cooker (120W, 0-3 jam), dan Panci Listrik (150W, 0-1 jam)
-- Input perangkat elektronik yang fleksibel (tambah, ubah, hapus)
+- Parameter global: Tarif Listrik (default `Rp 1,352/kWh`) dan Minimal Daya Listrik Harian (default `1.47 kWh`)
+- Data awal 3 perangkat: Rice Cooker (`100W`, `>= 4 jam`), Charger Laptop (`65W`, `>= 5 jam`), dan Kipas Angin (`45W`, `>= 8 jam`)
+- Input perangkat elektronik yang fleksibel (tambah, ubah, hapus) tanpa batas maksimum 24 jam, dengan syarat non-negativitas `x_i >= 0`
 - Solver Dual Simplex kustom dengan perekaman riwayat setiap iterasi
-- Tampilan 2 tab ringkas: **Ringkasan** dan **Proses** (satu slider iterasi menggerakkan Iterasi Tabel dan Iterasi Grafik RHS secara bersamaan)
+- Tampilan 2 tab ringkas: **Ringkasan** (metrik, jadwal optimal, distribusi biaya, distribusi waktu) dan **Proses** (model matematika LaTeX + satu slider untuk Iterasi Tabel dan Iterasi Grafik RHS)
 - Desain adaptif tema browser & Streamlit (aman di mode terang maupun gelap)
 
 ## Cara Menjalankan Lokal
@@ -40,11 +40,12 @@ simplex-dual-simulation/
 │   ├── validation.py       # Validasi input
 │   ├── formulation.py      # Bangun model Primal-Dual dan tableau awal
 │   ├── solver.py           # Implementasi Dual Simplex
-│   └── dual.py             # Strong Duality dan shadow price
+│   ├── dual.py             # Strong Duality dan shadow price
+│   └── formatters.py       # Helper format Rupiah & angka konsisten
 ├── components/
 │   ├── input_form.py       # Sidebar input
 │   ├── tableau_view.py     # Tampilan tableau interaktif
-│   └── charts.py           # Grafik RHS dan biaya
+│   └── charts.py           # Grafik RHS, biaya, dan distribusi waktu
 └── tests/
     └── test_solver.py      # Unit test
 ```

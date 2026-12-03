@@ -14,7 +14,6 @@ class Device:
     name: str
     power_watt: float          # Watt
     min_hours: float           # Jam minimum per hari
-    max_hours: float           # Jam maksimum per hari
 
     def cost_per_hour(self, tariff: float) -> float:
         """Biaya pemakaian per jam (Rp)."""

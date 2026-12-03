@@ -56,22 +56,6 @@ def validate_devices(df: pd.DataFrame) -> ValidationResult:
                 errors.append(f"{prefix}: Jam minimum tidak boleh negatif.")
         except (ValueError, TypeError):
             errors.append(f"{prefix}: Jam minimum harus berupa angka.")
-            min_h = None
-
-        try:
-            max_h = float(row["Maks Jam/Hari"])
-            if max_h > 24:
-                errors.append(f"{prefix}: Jam maksimum tidak boleh melebihi 24 jam/hari.")
-        except (ValueError, TypeError):
-            errors.append(f"{prefix}: Jam maksimum harus berupa angka.")
-            max_h = None
-
-        if min_h is not None and max_h is not None:
-            if max_h < min_h:
-                errors.append(
-                    f"{prefix}: Jam maksimum ({max_h}) harus lebih besar atau sama dengan "
-                    f"jam minimum ({min_h})."
-                )
 
     # Cek duplikasi nama
     names = [str(r["Nama Perangkat"]).strip() for _, r in df.iterrows() if str(r["Nama Perangkat"]).strip()]

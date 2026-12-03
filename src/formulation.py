@@ -37,17 +37,12 @@ def build_primal_model(
     """
     Bangun model LP Primal dari daftar Device.
 
-    Variabel keputusan: x_i = durasi pemakaian perangkat ke-i (jam/hari)
+    Variabel keputusan: x_i >= 0 (durasi pemakaian perangkat ke-i, jam/hari)
 
-    Kendala per perangkat:
-        (a) -x_i <= -L_i     (batas bawah, mengubah >= menjadi <=)
-        (b)  x_i <= U_i      (batas atas)
-
-    Kendala minimal daya listrik harian (kWh):
-        (c) -sum((P_i / 1000) * x_i) <= -min_energy_kwh
+    Kendala:
+        (a) -x_i <= -L_i     untuk perangkat dengan L_i > 0 (x_i >= L_i)
+        (b) -sum((P_i / 1000) * x_i) <= -min_energy_kwh
             (ekuivalen dengan sum((P_i / 1000) * x_i) >= min_energy_kwh)
-
-    Jumlah kendala = 2*n + 1.
     """
     n = len(devices)
     costs = np.array([d.cost_per_hour(tariff) for d in devices], dtype=float)
@@ -59,21 +54,14 @@ def build_primal_model(
     senses = []
 
     for i, dev in enumerate(devices):
-        # -x_i <= -L_i
-        row_lb = np.zeros(n)
-        row_lb[i] = -1.0
-        rows_A.append(row_lb)
-        rows_b.append(-dev.min_hours)
-        c_names.append(f"lb_{dev.name}")
-        senses.append("<=")
-
-        # x_i <= U_i
-        row_ub = np.zeros(n)
-        row_ub[i] = 1.0
-        rows_A.append(row_ub)
-        rows_b.append(dev.max_hours)
-        c_names.append(f"ub_{dev.name}")
-        senses.append("<=")
+        if dev.min_hours > 0:
+            # -x_i <= -L_i
+            row_lb = np.zeros(n)
+            row_lb[i] = -1.0
+            rows_A.append(row_lb)
+            rows_b.append(-dev.min_hours)
+            c_names.append(f"lb_{dev.name}")
+            senses.append("<=")
 
     # Kendala minimal daya listrik harian: -sum((P_i/1000) * x_i) <= -min_energy_kwh
     rows_A.append(-energy_coeffs)
