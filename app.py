@@ -27,7 +27,7 @@ from components.charts import (
 # Konfigurasi halaman
 # ─────────────────────────────────────────────────────────────────────────────
 st.set_page_config(
-    page_title="Optimasi Biaya Listrik — Dual Simplex",
+    page_title="Optimasi Biaya Listrik",
     page_icon=None,
     layout="wide",
     initial_sidebar_state="expanded",
@@ -468,10 +468,10 @@ def _render_dual_section(
 st.markdown(
     """
 <div style="padding: 1.2rem 0 0.4rem 0;">
-  <div class="app-kicker">Tugas Kuliah — Riset Operasional</div>
+  <div class="app-kicker">KELOMPOK 7 - Riset Operasi 1 (B)</div>
   <h1 class="app-title">Optimasi Biaya Listrik Hunian</h1>
   <div class="app-subtitle">
-    Metode Dual Simplex — Minimisasi Biaya Konsumsi Listrik Harian
+    Dosen Pengampu: Dr. Valeriana Lukitosari, S.Si., M.T.
   </div>
 </div>
 <div class="accent-divider"></div>
