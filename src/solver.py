@@ -366,7 +366,7 @@ def run_dual_lp_simplex(model: PrimalDualModel) -> SolverResult:
             entering_var=entering_name,
             explanation=(
                 f"Iterasi {iter_count + 1}: Entering = {entering_name}, "
-                f"Leaving = {leaving_name}, Rasio = {ratios[entering_col]:.6f}."
+                f"Leaving = {leaving_name}, Rasio = {ratios[leaving_row]:.6f}."
             ),
         ))
 
